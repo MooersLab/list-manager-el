@@ -264,10 +264,18 @@ Every command is bound under the `C-c x` prefix through the
 | `C-c x w` | `list-manager-unwrap-to-one-sentence-per-line`   |
 | `C-c x P` | `list-manager-org-list-package-functions`        |
 
-For historical reasons a few commands also carry a direct global
-binding: `C-c p` for adding periods, `C-c f` for carrying TODOs forward,
-`C-c l` for the org itemized list, and `C-c C-x n` for numbering an
-unordered list.
+One command also carries a direct global binding: `C-c C-x n` for numbering
+an unordered list.
+
+Four former global bindings were removed because they collided with other
+packages. Use the `C-c x` prefix for these commands.
+
+| Removed key | Command                                           | Use instead |
+| ----------- | ------------------------------------------------- | ----------- |
+| `C-c p`     | `list-manager-org-or-latex-add-periods-to-list`   | `C-c x p`   |
+| `C-c f`     | `list-manager-carry-forward-todos`                | `C-c x f`   |
+| `C-c l`     | `list-manager-org-region-to-itemized-list`        | `C-c x o`   |
+| `C-c C-l`   | `list-manager/delete-blank-lines-in-region`       | `C-c x b`   |
 
 ## Configuration
 
