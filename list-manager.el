@@ -756,12 +756,9 @@ a newline as well."
   "Convert the org dash list in the region or buffer to LaTeX \\item format."
   (interactive)
   (pcase-let ((`(,start ,end) (list-manager--region-or-buffer)))
-    (save-excursion
-      (goto-char start)
-      (while (re-search-forward list-manager--dash-item-regexp end t)
-        (replace-match "    \\\\item \\1")
-        ;; Move the search bound along with the text that was added.
-        (setq end (+ end (- (length "    \\\\item ") (length "- "))))))))
+    (list-manager--in-region start end
+      (list-manager--replace-all list-manager--dash-item-regexp
+                                 "    \\\\item \\1" t))))
 
 (defun list-manager-org-dash-list-to-latex-items-enhanced (item-format)
   "Convert an org dash list to LaTeX items with custom formatting.
