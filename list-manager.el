@@ -4,7 +4,8 @@
 
 ;; Author: Blaine Mooers <blaine-mooers@ou.edu>
 ;; Maintainer: Blaine Mooers <blaine-mooers@ou.edu>
-;; Version: 1.2.0
+;; Version: 1.2.1
+;; SPDX-License-Identifier: GPL-3.0-or-later
 ;; Package-Requires: ((emacs "26.1"))
 ;; Keywords: convenience, tools, tex, wp
 ;; URL: https://github.com/MooersLab/list-manager-el
@@ -90,6 +91,10 @@ Covers org bullets, org checklists, numbered items, and LaTeX
 
 (defconst list-manager--closed-todo-keywords '("DONE" "CANCELLED")
   "TODO keywords that mark a headline as finished.")
+
+(defconst list-manager--todo-keywords
+  (append list-manager--open-todo-keywords list-manager--closed-todo-keywords)
+  "Every TODO keyword that the package recognizes, open or finished.")
 
 (defun list-manager--todo-headline-regexp (keywords)
   "Return a regexp matching a headline that carries one of KEYWORDS.
@@ -482,7 +487,8 @@ active, otherwise the current line."
   (list-manager--in-region start end
     (goto-char (point-min))
     (let ((counter 1))
-      (while (re-search-forward "^\\([ \t]*\\)\\(-\\|+\\|\\*\\)\\([ \t]+\\)" nil t)
+      (while (re-search-forward
+              "^\\([ \t]*\\)\\(-\\|+\\|\\*\\)\\([ \t]+\\)" nil t)
         (replace-match (format "\\1%d.\\3" counter) t)
         (setq counter (1+ counter))))))
 
@@ -748,7 +754,8 @@ Empty lines are skipped.
 With prefix ARG, wrap in itemize environment with label=\\unchecked."
   (interactive "r\nP")
   (list-manager--lines-to-latex-items
-   start end (and arg "\\begin{itemize}[label=\\unchecked]") "unchecked \\item"))
+   start end (and arg "\\begin{itemize}[label=\\unchecked]")
+   "unchecked \\item"))
 
 (defun list-manager--markers-to-latex-items (marker-regexp)
   "Replace each list marker matching MARKER-REGEXP in the region with \\item."
@@ -861,7 +868,8 @@ Example output:
   - [ ] Third item"
   (interactive "r")
   (list-manager--in-region begin end
-    (list-manager--replace-all list-manager--latex-item-regexp "\\1- [ ] \\2" t)))
+    (list-manager--replace-all list-manager--latex-item-regexp
+                               "\\1- [ ] \\2" t)))
 
 (defun list-manager-convert-latex-items-to-todo-headlines (begin end)
   "Convert LaTeX \\item entries to org TODO headlines in the selected region.
@@ -901,9 +909,7 @@ Example output:
   (interactive "r")
   (list-manager--in-region begin end
     (list-manager--replace-all
-     (list-manager--todo-headline-regexp
-      (append list-manager--open-todo-keywords
-              list-manager--closed-todo-keywords))
+     (list-manager--todo-headline-regexp list-manager--todo-keywords)
      "- \\2" t)))
 
 (defun list-manager-convert-todo-headlines-to-checklist (begin end)
@@ -947,9 +953,7 @@ Example output:
   (interactive "r")
   (list-manager--in-region begin end
     (list-manager--replace-all
-     (list-manager--todo-headline-regexp
-      (append list-manager--open-todo-keywords
-              list-manager--closed-todo-keywords))
+     (list-manager--todo-headline-regexp list-manager--todo-keywords)
      "\\\\item \\2" t)))
 
 (defun list-manager-convert-dash-list-to-todo-headlines (begin end)
@@ -1200,7 +1204,8 @@ paragraph."
             (goto-char (point-min))
             ;; Only a lower-case "item" is a stripped marker.
             (let ((case-fold-search nil))
-              (while (re-search-forward "\\(?:\\`\\|[ \t\n]+\\)item\\b[ \t]*" nil t)
+              (while (re-search-forward
+                      "\\(?:\\`\\|[ \t\n]+\\)item\\b[ \t]*" nil t)
                 (replace-match "\n\\item " t t)))
             (string-trim (buffer-string)))))
     (delete-region beg end)
@@ -1212,14 +1217,15 @@ paragraph."
 ;; Useful for transcripts from whisper, which arrive as one long line.
 (defun list-manager-split-line-by-sentences (start end)
   "Move each sentence between START and END to its own line.
-Common titles and abbreviations such as Dr. and Ph.D. are ignored
-so they do not trigger a spurious line break."
+Common titles and abbreviations (Dr., Mrs., Ph.D.) are ignored so
+they do not trigger a spurious line break."
   (interactive "r")
   (save-excursion
     (let ((case-fold-search nil))
       ;; Hide the periods of abbreviations behind a placeholder.
       (goto-char start)
-      (while (re-search-forward "\\(Dr\\|Drs\\|Mr\\|Mrs\\|Ph\\.D\\|M\\.S\\)\\." end t)
+      (while (re-search-forward
+              "\\(Dr\\|Drs\\|Mr\\|Mrs\\|Ph\\.D\\|M\\.S\\)\\." end t)
         (replace-match "\\1¶"))
       ;; Break after each remaining sentence ending.
       (goto-char start)
@@ -1271,10 +1277,13 @@ Blank lines include empty lines and lines containing only whitespace."
     (message "Removed %d blank line(s)"
              (- (length lines) (length non-blank-lines)))))
 
-(defun list-manager/delete-blank-lines-in-region (beg end)
+(defun list-manager-delete-blank-lines-in-region (beg end)
   "Delete blank lines (empty or whitespace-only) in the region BEG..END."
   (interactive "r")
   (flush-lines "^[[:space:]]*$" beg end))
+
+(define-obsolete-function-alias 'list-manager/delete-blank-lines-in-region
+  #'list-manager-delete-blank-lines-in-region "1.2.1")
 
 (defconst list-manager--latex-checkbox-labels
   '("" "X" "x" "-" "\\checked" "\\unchecked" "\\done"
@@ -1296,7 +1305,7 @@ not match macros such as \\itemsep.")
 It is meant for `looking-at' at the beginning of a line.")
 
 (defun list-manager--item-end (limit)
-  "Return the end position of the list item that starts on the current line.
+  "Return the end position of the list item beginning on the current line.
 A LaTeX item runs from its \\item line up to the next \\item
 line, the next \\begin or \\end line, or LIMIT, whichever comes
 first.  Trailing blank lines are not part of the item.  Any other
@@ -1316,66 +1325,89 @@ item is the current line alone."
           (forward-line 1)))
       item-end)))
 
+(defun list-manager--strip-prefix (regexp text)
+  "Return TEXT without the match of REGEXP at its start.
+REGEXP must be anchored with \\\\`.  Return TEXT unchanged when
+REGEXP does not match."
+  (if (string-match regexp text)
+      (substring text (match-end 0))
+    text))
+
+(defun list-manager--latex-item-key (line)
+  "Return the text of the LaTeX item at the start of LINE.
+Return nil when LINE does not start with \\item.  A checklist
+label such as [ ], [X], [\\checked], or [\\unchecked] is removed.
+Any other label is the term of a description item and is kept as
+part of the text."
+  (when (and (string-match
+              "\\`[ \t]*\\\\item\\(?:[ \t]*\\[\\([^]]*\\)\\]\\)?" line)
+             ;; A letter right after \item belongs to another macro,
+             ;; such as \itemsep.
+             (or (match-beginning 1)
+                 (not (string-match-p "\\`[[:alpha:]@]"
+                                      (substring line (match-end 0))))))
+    (let ((label (and (match-beginning 1)
+                      (string-trim (match-string 1 line))))
+          (text (string-trim (substring line (match-end 0)))))
+      (if (or (null label)
+              (member label list-manager--latex-checkbox-labels))
+          text
+        (string-trim (format "[%s] %s" label text))))))
+
+(defun list-manager--headline-key (line)
+  "Return the text of the org headline on LINE.
+Return nil when LINE is not a headline.  The stars, a TODO
+keyword, a priority cookie, and trailing tags are removed.  The
+TODO keywords are those of the package and of the current org
+buffer."
+  (when (string-match "\\`\\*+[ \t]+" line)
+    (let* ((keywords (append list-manager--todo-keywords
+                             (bound-and-true-p org-todo-keywords-1)))
+           (text (substring line (match-end 0))))
+      (setq text (list-manager--strip-prefix
+                  (concat "\\`" (regexp-opt keywords) "\\(?:[ \t]+\\|\\'\\)")
+                  text))
+      (setq text (list-manager--strip-prefix "\\`\\[#[A-Z0-9]\\][ \t]*" text))
+      (if (string-match "[ \t]+:[[:alnum:]_@#%:]+:[ \t]*\\'" text)
+          (substring text 0 (match-beginning 0))
+        text))))
+
+(defun list-manager--plain-item-key (line)
+  "Return the text of the plain list item on LINE.
+Return nil when LINE has no list marker.  The marker is -, +, *,
+or a number followed by a period or a closing parenthesis.  A
+checkbox ([ ], [X], or [-]) after the marker is removed too."
+  (when (string-match "\\`[ \t]*\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+" line)
+    (list-manager--strip-prefix "\\`\\[[ xX-]\\]\\(?:[ \t]+\\|\\'\\)"
+                                (substring line (match-end 0)))))
+
 (defun list-manager--item-key (line &optional ignore-case)
   "Return the text of the list item on LINE without its list markup.
-The markup removed is the indentation, a list marker (-, +, an
-indented *, or a number followed by a period or a closing
-parenthesis), a checkbox ([ ], [X], or [-]), headline stars, a
-TODO keyword, a priority cookie, and trailing headline tags.  The
-TODO keywords are those of the package and of the current org
-buffer.
+Two items are redundant when their keys are equal.  LINE can hold
+a LaTeX item, an org headline, a plain list item, or a line of
+text.  See `list-manager--latex-item-key',
+`list-manager--headline-key', and `list-manager--plain-item-key'
+for the markup that is removed.
 
-For a LaTeX item, the markup removed is \\item and a checklist
-label such as [ ], [X], [\\checked], or [\\unchecked].  The term
-of a description item, as in \\item[Term], is kept as part of the
-text, so two description items match only when both the term and
-the description match.  A \\begin or \\end line returns the empty
-string, which callers treat as a line without an item.
+A \\begin or \\end line returns the empty string, which callers
+treat as a line without an item.
 
 With IGNORE-CASE non-nil, return the text in lower case."
-  (let ((case-fold-search nil)
-        (keywords (append list-manager--open-todo-keywords
-                          list-manager--closed-todo-keywords
-                          (bound-and-true-p org-todo-keywords-1)))
-        (key line))
-    (cond
-     ;; LaTeX environment delimiter: not an item.
-     ((string-match-p "\\`[ \t]*\\\\\\(?:begin\\|end\\)[ \t]*{" key)
-      (setq key ""))
-     ;; LaTeX item with an optional label.  The second test keeps
-     ;; macros such as \itemsep from being read as items.
-     ((and (string-match
-            "\\`[ \t]*\\\\item\\(?:[ \t]*\\[\\([^]]*\\)\\]\\)?" key)
-           (or (match-beginning 1)
-               (not (string-match-p "\\`[[:alpha:]@]"
-                                    (substring key (match-end 0))))))
-      (let ((label (and (match-beginning 1)
-                        (string-trim (match-string 1 key))))
-            (text (string-trim (substring key (match-end 0)))))
-        (setq key (if (or (null label)
-                          (member label list-manager--latex-checkbox-labels))
-                      text
-                    (string-trim (format "[%s] %s" label text))))))
-     ;; Org headline: stars at column 0.
-     ((string-match "\\`\\*+[ \t]+" key)
-      (setq key (substring key (match-end 0)))
-      (when (string-match (concat "\\`" (regexp-opt keywords)
-                                  "\\(?:[ \t]+\\|\\'\\)")
-                          key)
-        (setq key (substring key (match-end 0))))
-      (when (string-match "\\`\\[#[A-Z0-9]\\][ \t]*" key)
-        (setq key (substring key (match-end 0))))
-      (when (string-match "[ \t]+:[[:alnum:]_@#%:]+:[ \t]*\\'" key)
-        (setq key (substring key 0 (match-beginning 0)))))
-     ;; Plain list marker with an optional checkbox.
-     ((string-match "\\`[ \t]*\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+" key)
-      (setq key (substring key (match-end 0)))
-      (when (string-match "\\`\\[[ xX-]\\]\\(?:[ \t]+\\|\\'\\)" key)
-        (setq key (substring key (match-end 0))))))
-    (setq key (string-trim key))
+  (let* ((case-fold-search nil)
+         (key (string-trim
+               (cond
+                ((string-match-p
+                  (concat "\\`" list-manager--latex-environment-line-regexp)
+                  line)
+                 "")
+                ((list-manager--latex-item-key line))
+                ((list-manager--headline-key line))
+                ((list-manager--plain-item-key line))
+                (t line)))))
     (if ignore-case (downcase key) key)))
 
-(defun list-manager-delete-redundant-items-in-region (beg end &optional ignore-case)
+(defun list-manager-delete-redundant-items-in-region
+    (beg end &optional ignore-case)
   "Delete the redundant list items in the region between BEG and END.
 The list can be a simple list of lines, a dash list that uses any
 of the bullets -, +, or *, a numbered list, a checklist, or a
@@ -1436,62 +1468,68 @@ line.  Return the number of items deleted."
 
 ;;;; Key bindings
 
+(defconst list-manager--key-bindings
+  '(;; Unchecked item operations
+    ("u" . list-manager-extract-unchecked-items)
+    ("k" . list-manager-extract-unchecked-items-to-kill-ring)
+    ("c" . list-manager-cut-unchecked-items)
+    ("x" . list-manager-cut-unchecked-items-to-kill-ring)
+    ;; Checklist conversions
+    ("-" . list-manager-convert-org-checklist-to-dash-list)
+    ("\\" . list-manager-convert-org-checklist-to-latex-items)
+    ("[" . list-manager-org-convert-list-in-region-to-checkboxes)
+    ("]" . list-manager-org-convert-checkboxes-in-region-to-list)
+    ;; Org-mode list operations
+    ("m" . list-manager-lines-in-region-to-org-list)
+    ("M" . list-manager-lines-to-org-checklist)
+    ("o" . list-manager-org-region-to-itemized-list)
+    ("#" . list-manager-org-convert-unordered-to-ordered-list)
+    ("p" . list-manager-org-or-latex-add-periods-to-list)
+    ("f" . list-manager-carry-forward-todos)
+    ("P" . list-manager-org-list-package-functions)
+    ;; Lines and dash lists to LaTeX
+    ("l" . list-manager-lines-to-latex-items)
+    ("U" . list-manager-lines-to-latex-items-unchecked)
+    ("N" . list-manager-numbered-list-to-latex-items)
+    ("d" . list-manager-dash-list-to-latex-items)
+    ("D" . list-manager-org-dash-list-to-latex-items)
+    ("e" . list-manager-org-dash-list-to-latex-items-enhanced)
+    ("i" . list-manager-org-dash-list-to-latex-itemize)
+    ("C" . list-manager-org-dash-list-to-custom-latex)
+    ;; LaTeX to org conversions
+    ("L -" . list-manager-convert-latex-items-to-dash-list)
+    ("L [" . list-manager-convert-latex-items-to-org-checklist)
+    ("L t" . list-manager-convert-latex-items-to-todo-headlines)
+    ;; TODO headline conversions
+    ("t -" . list-manager-convert-todo-headlines-to-dash-list)
+    ("t [" . list-manager-convert-todo-headlines-to-checklist)
+    ("t l" . list-manager-convert-todo-headlines-to-latex-items)
+    ("T -" . list-manager-convert-dash-list-to-todo-headlines)
+    ("T [" . list-manager-convert-checklist-to-todo-headlines)
+    ("T 1" . list-manager-lines-to-first-order-todos)
+    ("T 2" . list-manager-lines-to-second-order-todos)
+    ("T 3" . list-manager-lines-to-third-order-todos)
+    ("T 4" . list-manager-lines-to-fourth-order-todos)
+    ;; LaTeX environment operations
+    ("I" . list-manager-latex-region-to-itemized-list)
+    ("," . list-manager-latex-convert-csv-to-itemized-list)
+    ;; 750words recovery
+    ("B" . list-manager-add-backslashes)
+    ("n" . list-manager-restore-newlines)
+    ("R" . list-manager-restore-latex-formatting)
+    ("r" . list-manager-repair-stripped-item-list)
+    ;; Text manipulation
+    ("s" . list-manager-split-line-by-sentences)
+    ("b" . list-manager-remove-blank-lines-in-region)
+    ("=" . list-manager-delete-redundant-items-in-region)
+    ("w" . list-manager-unwrap-to-one-sentence-per-line))
+  "Keys of `list-manager-map' and the commands that they run.
+Each entry is (KEY . COMMAND), where KEY is in the notation of `kbd'.")
+
 (defvar list-manager-map
   (let ((map (make-sparse-keymap)))
-    ;; Unchecked item operations
-    (define-key map (kbd "u") #'list-manager-extract-unchecked-items)
-    (define-key map (kbd "k") #'list-manager-extract-unchecked-items-to-kill-ring)
-    (define-key map (kbd "c") #'list-manager-cut-unchecked-items)
-    (define-key map (kbd "x") #'list-manager-cut-unchecked-items-to-kill-ring)
-    ;; Checklist conversions
-    (define-key map (kbd "-") #'list-manager-convert-org-checklist-to-dash-list)
-    (define-key map (kbd "\\") #'list-manager-convert-org-checklist-to-latex-items)
-    (define-key map (kbd "[") #'list-manager-org-convert-list-in-region-to-checkboxes)
-    (define-key map (kbd "]") #'list-manager-org-convert-checkboxes-in-region-to-list)
-    ;; Org-mode list operations
-    (define-key map (kbd "m") #'list-manager-lines-in-region-to-org-list)
-    (define-key map (kbd "M") #'list-manager-lines-to-org-checklist)
-    (define-key map (kbd "o") #'list-manager-org-region-to-itemized-list)
-    (define-key map (kbd "#") #'list-manager-org-convert-unordered-to-ordered-list)
-    (define-key map (kbd "p") #'list-manager-org-or-latex-add-periods-to-list)
-    (define-key map (kbd "f") #'list-manager-carry-forward-todos)
-    (define-key map (kbd "P") #'list-manager-org-list-package-functions)
-    ;; Lines and dash lists to LaTeX
-    (define-key map (kbd "l") #'list-manager-lines-to-latex-items)
-    (define-key map (kbd "U") #'list-manager-lines-to-latex-items-unchecked)
-    (define-key map (kbd "N") #'list-manager-numbered-list-to-latex-items)
-    (define-key map (kbd "d") #'list-manager-dash-list-to-latex-items)
-    (define-key map (kbd "D") #'list-manager-org-dash-list-to-latex-items)
-    (define-key map (kbd "e") #'list-manager-org-dash-list-to-latex-items-enhanced)
-    (define-key map (kbd "i") #'list-manager-org-dash-list-to-latex-itemize)
-    (define-key map (kbd "C") #'list-manager-org-dash-list-to-custom-latex)
-    ;; LaTeX to org conversions
-    (define-key map (kbd "L -") #'list-manager-convert-latex-items-to-dash-list)
-    (define-key map (kbd "L [") #'list-manager-convert-latex-items-to-org-checklist)
-    (define-key map (kbd "L t") #'list-manager-convert-latex-items-to-todo-headlines)
-    ;; TODO headline conversions
-    (define-key map (kbd "t -") #'list-manager-convert-todo-headlines-to-dash-list)
-    (define-key map (kbd "t [") #'list-manager-convert-todo-headlines-to-checklist)
-    (define-key map (kbd "t l") #'list-manager-convert-todo-headlines-to-latex-items)
-    (define-key map (kbd "T -") #'list-manager-convert-dash-list-to-todo-headlines)
-    (define-key map (kbd "T [") #'list-manager-convert-checklist-to-todo-headlines)
-    (define-key map (kbd "T 1") #'list-manager-lines-to-first-order-todos)
-    (define-key map (kbd "T 2") #'list-manager-lines-to-second-order-todos)
-    (define-key map (kbd "T 3") #'list-manager-lines-to-third-order-todos)
-    (define-key map (kbd "T 4") #'list-manager-lines-to-fourth-order-todos)
-    ;; LaTeX environment operations
-    (define-key map (kbd "I") #'list-manager-latex-region-to-itemized-list)
-    (define-key map (kbd ",") #'list-manager-latex-convert-csv-to-itemized-list)
-    ;; 750words recovery
-    (define-key map (kbd "B") #'list-manager-add-backslashes)
-    (define-key map (kbd "n") #'list-manager-restore-newlines)
-    (define-key map (kbd "R") #'list-manager-restore-latex-formatting)
-    (define-key map (kbd "r") #'list-manager-repair-stripped-item-list)
-    ;; Text manipulation
-    (define-key map (kbd "s") #'list-manager-split-line-by-sentences)
-    (define-key map (kbd "b") #'list-manager-remove-blank-lines-in-region)
-    (define-key map (kbd "=") #'list-manager-delete-redundant-items-in-region)
-    (define-key map (kbd "w") #'list-manager-unwrap-to-one-sentence-per-line)
+    (pcase-dolist (`(,key . ,command) list-manager--key-bindings)
+      (define-key map (kbd key) command))
     map)
   "Keymap for List Manager commands.
 Bound to the `C-c x' prefix by default.")
