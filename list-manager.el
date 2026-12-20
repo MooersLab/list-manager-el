@@ -732,15 +732,9 @@ With prefix ARG, wrap in itemize environment with label=\\unchecked."
    start end (and arg "\\begin{itemize}[label=\\unchecked]") "unchecked \\item"))
 
 (defun list-manager--markers-to-latex-items (marker-regexp)
-  "Replace each list marker matching MARKER-REGEXP in the region with \\item.
-A percent sign is appended to each item as a temporary end marker
-and then turned into a newline, so every item is followed by a
-blank line.  A percent sign that was already in the region becomes
-a newline as well."
+  "Replace each list marker matching MARKER-REGEXP in the region with \\item."
   (list-manager--in-region (region-beginning) (region-end)
-    (list-manager--replace-all marker-regexp "\\\\item ")
-    (list-manager--replace-all "\\\\item\\s-+\\(.*\\)" "\\\\item \\1%")
-    (list-manager--replace-all "%" "\n" nil t)))
+    (list-manager--replace-all marker-regexp "\\\\item " t)))
 
 (defun list-manager-numbered-list-to-latex-items ()
   "Convert a numbered list to LaTeX \\item statements."
