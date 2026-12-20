@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for List Manager (version 1.2.0).
+This manual is for List Manager (version 1.2.1).
 
 Copyright @copyright{} 2026 Blaine Mooers.
 
@@ -27,7 +27,7 @@ with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.
 @titlepage
 @title List Manager
 @subtitle A comprehensive list management package for Emacs
-@subtitle Version 1.2.0
+@subtitle Version 1.2.1
 @author Blaine Mooers
 @page
 @vskip 0pt plus 1filll
@@ -819,7 +819,22 @@ It was a good day.
 @deffn Command list-manager-remove-blank-lines-in-region start end
 @findex list-manager-remove-blank-lines-in-region
 Remove all blank lines in the region.  Blank lines include empty lines
-and lines containing only whitespace.
+and lines containing only whitespace.  The command reports the number of
+lines that it removed.
+@end deffn
+
+@deffn Command list-manager-delete-blank-lines-in-region beg end
+@findex list-manager-delete-blank-lines-in-region
+@findex list-manager/delete-blank-lines-in-region
+Delete the blank lines in the region with @code{flush-lines}.  It gives
+the same text as @code{list-manager-remove-blank-lines-in-region} and
+keeps the newline at the end of the region.  The command has no key
+binding.
+
+Before version 1.2.1 this command was named
+@code{list-manager/delete-blank-lines-in-region}.  The old name still
+works, but it is obsolete because the Emacs Lisp coding conventions ask
+for hyphens as the only separator in a name.
 @end deffn
 
 @section Deleting Redundant Items
@@ -1248,6 +1263,9 @@ Join wrapped lines, then split by sentence.
 
 @item list-manager-remove-blank-lines-in-region
 Remove blank lines from region.
+
+@item list-manager-delete-blank-lines-in-region
+Delete blank lines from region with @code{flush-lines}.
 
 @item list-manager-delete-redundant-items-in-region
 Delete redundant list items from region.

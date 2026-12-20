@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for List Manager Test Suite (version 1.2.0).
+This manual is for List Manager Test Suite (version 1.2.1).
 
 Copyright @copyright{} 2026 Blaine Mooers.
 
@@ -27,7 +27,7 @@ with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.
 @titlepage
 @title List Manager Test Suite
 @subtitle ERT tests for the list-manager package
-@subtitle Version 1.2.0
+@subtitle Version 1.2.1
 @author Blaine Mooers
 @page
 @vskip 0pt plus 1filll
@@ -86,7 +86,7 @@ Provide confidence for MELPA submission.
 
 @section Test Coverage
 
-The test suite contains 183 tests covering:
+The test suite contains 201 tests covering:
 
 @itemize @bullet
 @item
@@ -187,7 +187,7 @@ The test was skipped (usually due to missing dependencies).
 Expected output for a successful run:
 
 @example
-Ran 183 tests, 183 results as expected, 0 unexpected
+Ran 201 tests, 201 results as expected, 0 unexpected
 @end example
 
 @node Test Categories
@@ -576,6 +576,109 @@ paragraph break belongs to its item.
 
 @deffn Test list-manager-test-delete-redundant-latex-multiline-stays-in-region
 Tests that a @LaTeX{} item does not reach past the end of the region.
+@end deffn
+
+@section Tests for Commands Without Earlier Coverage
+
+Three commands had no test before version 1.2.1.  These tests record
+their behavior.
+
+@deffn Test list-manager-test-org-region-to-itemized-list
+Tests that each line of the region becomes a dash item.
+@end deffn
+
+@deffn Test list-manager-test-org-list-package-functions
+Tests that the functions of a package are listed in their own org
+buffer.  The test replaces @code{completing-read} so that it needs no
+input from the minibuffer.
+@end deffn
+
+@deffn Test list-manager-test-org-list-package-functions-none
+Tests that a package without functions gives a one-line notice.
+@end deffn
+
+@deffn Test list-manager-test-delete-blank-lines-in-region
+Tests that empty lines and whitespace-only lines are deleted.
+@end deffn
+
+@deffn Test list-manager-test-delete-blank-lines-stays-in-region
+Tests that blank lines after the region are kept.
+@end deffn
+
+@deffn Test list-manager-test-delete-blank-lines-old-name
+Tests that the obsolete name
+@code{list-manager/delete-blank-lines-in-region} still runs the command
+and is marked obsolete.
+@end deffn
+
+@section Item Key Helper Tests
+
+@cindex item key
+The command that deletes redundant items compares the @dfn{key} of each
+item, which is the item text without its list markup.  One helper
+computes the key for each list notation.
+
+@deffn Test list-manager-test-todo-keywords
+Tests that the combined keyword list holds the open and the closed
+@code{TODO} keywords.
+@end deffn
+
+@deffn Test list-manager-test-strip-prefix
+Tests that a matching prefix is removed and that other text is returned
+unchanged.
+@end deffn
+
+@deffn Test list-manager-test-latex-item-key
+Tests that a @LaTeX{} item loses @code{\item} and a checklist label,
+keeps the term of a description item, and that @code{\itemsep} is not
+read as an item.
+@end deffn
+
+@deffn Test list-manager-test-headline-key
+Tests that a headline loses its stars, keyword, priority cookie, and
+tags.
+@end deffn
+
+@deffn Test list-manager-test-headline-key-buffer-keywords
+Tests that the @code{TODO} keywords of the current org buffer are
+removed too.
+@end deffn
+
+@deffn Test list-manager-test-plain-item-key
+Tests that a plain item loses its marker and its checkbox.
+@end deffn
+
+@deffn Test list-manager-test-item-key
+Tests that every list notation gives the same key for the same text,
+that @code{\begin} and @code{\end} lines give the empty key, and that
+letter case is ignored on request.
+@end deffn
+
+@section Key Binding Tests
+
+@cindex key bindings, tests
+The key bindings are stored in one table,
+@code{list-manager--key-bindings}.  These tests guard the table and the
+keymap that is built from it.
+
+@deffn Test list-manager-test-key-bindings-run-commands
+Tests that every entry of the key table names an interactive command.
+@end deffn
+
+@deffn Test list-manager-test-key-bindings-are-unique
+Tests that no key appears twice in the key table.
+@end deffn
+
+@deffn Test list-manager-test-keymap-follows-key-table
+Tests that the keymap binds each key of the table to its command.
+@end deffn
+
+@deffn Test list-manager-test-keymap-sample-bindings
+Tests that a sample of documented keys reaches the documented commands.
+@end deffn
+
+@deffn Test list-manager-test-prefix-key
+Tests that the keymap is a prefix command on @kbd{C-c x}.
 @end deffn
 
 @node Integration Tests

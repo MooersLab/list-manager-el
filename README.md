@@ -1,4 +1,4 @@
-![Version](https://img.shields.io/static/v1?label=list-manager&message=1.2.0&color=brightcolor)
+![Version](https://img.shields.io/static/v1?label=list-manager&message=1.2.1&color=brightcolor)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Emacs](https://img.shields.io/badge/Emacs-26.1+-purple.svg)](https://www.gnu.org/software/emacs/)
 
@@ -200,6 +200,36 @@ After `C-c x R`:
 
 ![Restoring the backslashes and newlines that 750words removed](images/restore-latex-formatting.gif)
 
+### Example: delete the redundant items of a list
+
+Before:
+
+```org
+- Collect the diffraction data
+- [X] Index the images
++ collect the diffraction data
+1. Index the images
+- Refine the structure
+  * [ ] Refine the structure
+- Deposit the coordinates
+```
+
+After `C-c x =`:
+
+```org
+- Collect the diffraction data
+- [X] Index the images
++ collect the diffraction data
+- Refine the structure
+- Deposit the coordinates
+```
+
+The command compares the item text without the list markup and keeps the
+first occurrence. With a prefix argument, `C-u C-c x =`, it ignores
+letter case as well, so the third line is deleted too.
+
+![Deleting the redundant items of a list written in several notations](images/delete-redundant-items.gif)
+
 ## Commands and key bindings
 
 Every command is bound under the `C-c x` prefix through the
@@ -306,7 +336,10 @@ packages. Use the `C-c x` prefix for these commands.
 | `C-c p`     | `list-manager-org-or-latex-add-periods-to-list`   | `C-c x p`   |
 | `C-c f`     | `list-manager-carry-forward-todos`                | `C-c x f`   |
 | `C-c l`     | `list-manager-org-region-to-itemized-list`        | `C-c x o`   |
-| `C-c C-l`   | `list-manager/delete-blank-lines-in-region`       | `C-c x b`   |
+| `C-c C-l`   | `list-manager-delete-blank-lines-in-region`       | `C-c x b`   |
+
+The last command was named `list-manager/delete-blank-lines-in-region`
+before version 1.2.1. The old name still works but is obsolete.
 
 ## Configuration
 
@@ -350,7 +383,7 @@ C-h i m list-manager RET
 
 ## Running tests
 
-List Manager includes an ERT suite of 183 tests that covers every public
+List Manager includes an ERT suite of 201 tests that covers every public
 command, several bidirectional round trips, edge cases, and two
 performance checks.
 
@@ -376,7 +409,7 @@ M-x ert RET t RET
 The expected result is:
 
 ```
-Ran 183 tests, 183 results as expected, 0 unexpected
+Ran 201 tests, 201 results as expected, 0 unexpected
 ```
 
 The test suite has its own Info manual, which `make info` also builds.
@@ -411,26 +444,56 @@ requests.
 
 ## License
 
-The code is licensed under the GNU General Public License v3.0. See
-the [LICENSE](LICENSE) file for details.
+The code is licensed under the GNU General Public License, version 3 or
+(at your option) any later version (SPDX: `GPL-3.0-or-later`). MELPA
+requires a GPL-compatible license, and this one meets that requirement.
+See the [LICENSE](LICENSE) file for details.
 
 The images in the `images` folder are licensed under the Creative Commons
 Attribution 4.0 International License (CC BY 4.0). See
 [images/LICENSE](images/LICENSE) for details.
 
 To record the GIFs again after a change, run `scripts/make-gifs.sh`. It
-needs a graphical Emacs, `xvfb-run`, and ImageMagick.
+needs a graphical Emacs, `xvfb-run`, and ImageMagick. To record one GIF,
+give its name, as in `scripts/make-gifs.sh delete-redundant-items`.
 
-## Update table
+## Update history
 
 | Version | Changes                                                                                                                                            | Date         |
 |:--------|:---------------------------------------------------------------------------------------------------------------------------------------------------|:-------------|
+| 1.2.1   | Refactored the code behind `list-manager-delete-redundant-items-in-region` into one helper per list notation and moved the key bindings into one table, with no change in behavior. Renamed `list-manager/delete-blank-lines-in-region` to `list-manager-delete-blank-lines-in-region` and kept the old name as an obsolete alias. Added 18 tests, for 201 tests in total, which cover the three commands that had no test, the new helpers, and the key table. Added a demo GIF for `C-c x =`, an SPDX license identifier (GPL-3.0-or-later), and the list of related packages. `scripts/make-gifs.sh` can now record a single GIF. | 2026 December 20 |
 | 1.2.0   | Added `list-manager-delete-redundant-items-in-region`, bound to `C-c x =`, with 19 new tests, for 183 tests in total. The command deletes the repeated items in a list of plain lines, a dash list with the bullets `-`, `+`, or `*`, a numbered list, a checklist, or a list of TODO headlines. It also works on LaTeX `\item` lists from `itemize`, `enumerate`, and `description` environments and on LaTeX checklists, where an item runs up to the next `\item`, so wrapped items are handled as a whole. It compares the item text without the list markup, keeps the first occurrence, and ignores letter case with a prefix argument. | 2026 December 20 |
 | 1.1.2   | Fixed ten bugs and added 15 regression tests, for 164 tests in total. `list-manager-carry-forward-todos` copies the unfinished lines unchanged and in order, so carried TODO lines stay headlines. It puts them on their own lines under existing Next Week headings, keeps the bullet when it checks a box, and leaves `SOMEDAY`, `CANCELLED`, and `CANCELED` headlines in place. The 750words recovery commands match keywords case-sensitively. The dash and numbered list conversions no longer add blank lines, change a percent sign, change letter case, or reach past the region. The two checkbox conversions keep the narrowing. Corrected the repository links. | 2026 December 20 |
 | 1.1.1   | Refactored `list-manager.el` for readability with no change in behavior. Grouped the commands by task, extracted shared helpers, and removed dead comments. Added four demo GIFs and a CC BY 4.0 license for the images. This entry also records the removal of four clashing global key bindings on 2026 November 29. | 2026 December 20 |
 | 1.1.0 | Added `list-manager-lines-to-first-order-todos` through `list-manager-lines-to-fourth-order-todos` and `list-manager-lines-to-org-checklist`, with 19 new tests.                    | 2026 November 8 |
 | 1.0.0   | First public release. Fixed broken commands, unified the `list-manager-` prefix, expanded the suite to 130 tests, and added the GitHub scaffolding. | 2026 July 22 |
 
+
+## Related packages
+
+These Emacs Lisp packages from the MooersLab support the same writing
+workflow in org-mode and LaTeX.
+
+- [restore-latex-backslashes-el](https://github.com/MooersLab/restore-latex-backslashes-el)
+  restores the backslashes of LaTeX in the current buffer or in a tex file
+  on disk. It goes with the 750words recovery commands of List Manager.
+- [text-replacements-el](https://github.com/MooersLab/text-replacements-el)
+  applies text replacements while text is processed.
+- [expand-contractions-el](https://github.com/MooersLab/expand-contractions-el)
+  expands the English contractions in a buffer or in files on disk.
+- [latex-speed-commands-el](https://github.com/MooersLab/latex-speed-commands-el)
+  is an analog of the org-mode speed commands for LaTeX.
+- [latex-fold-subsection-el](https://github.com/MooersLab/latex-fold-subsection-el)
+  supports nested folding in LaTeX.
+- [extract-index-el](https://github.com/MooersLab/extract-index-el)
+  extracts the index keys from several LaTeX files.
+- [extract-word-el](https://github.com/MooersLab/extract-word-el)
+  extracts a search term and the text around it from a collection of
+  LaTeX files.
+- [org-weekly-schedule](https://github.com/MooersLab/org-weekly-schedule)
+  generates a weekly schedule for writing activities from a day template.
+- [mooerslab-functions-el](https://github.com/MooersLab/mooerslab-functions-el)
+  holds the other home-made Emacs Lisp functions of the lab.
 
 ## Sources of funding
 
