@@ -4,9 +4,9 @@
 
 ;; Author: Blaine Mooers <blaine-mooers@ou.edu>
 ;; Maintainer: Blaine Mooers <blaine-mooers@ou.edu>
-;; Version: 1.2.1
+;; Version: 1.3.0
 ;; SPDX-License-Identifier: GPL-3.0-or-later
-;; Package-Requires: ((emacs "26.1"))
+;; Package-Requires: ((emacs "27.1"))
 ;; Keywords: convenience, tools, tex, wp
 ;; URL: https://github.com/MooersLab/list-manager-el
 
@@ -41,6 +41,12 @@
 ;; and repairs LaTeX list formatting stripped by external tools such as
 ;; 750words.
 ;;
+;; Version 1.3.0 merged five smaller packages into this one.  Their
+;; commands compare two lists, sort a checklist by priority codes, align
+;; the indentation of LaTeX \item lines, mark items as checked, and
+;; consolidate the lists of a set of dated LaTeX files.  The old names of
+;; their commands and options still work as obsolete aliases.
+;;
 ;; Most commands operate on the active region.  The commands are gathered
 ;; under the prefix key C-c x via the `list-manager-map' keymap.  See the
 ;; accompanying README and Info manual for a full command reference.
@@ -57,13 +63,67 @@
 ;; - LaTeX environment operations
 ;; - 750words recovery
 ;; - Text manipulation
+;; - Comparing lists
+;; - Sorting checklists by priority code
+;; - Aligning LaTeX items
+;; - Marking items as checked
+;; - Consolidating lists across LaTeX files
 ;; - Key bindings
+;; - Obsolete names from the merged packages
 
 ;;; Code:
 
 (require 'org)
+(require 'org-list)
 (require 'cl-lib)
+(require 'seq)
 (require 'subr-x)
+(require 'time-date)
+
+(defgroup list-manager nil
+  "Manage lists in Org and LaTeX."
+  :group 'convenience
+  :prefix "list-manager-")
+
+;; The options of the packages that were merged in version 1.3.0 keep
+;; their old names as obsolete aliases.  The aliases come before the
+;; options so that a value set under an old name is carried over.
+(define-obsolete-variable-alias 'org-sort-checklist-done-first
+  'list-manager-sort-checklist-done-first "1.3.0")
+(define-obsolete-variable-alias 'align-latex-items-indent
+  'list-manager-align-latex-items-indent "1.3.0")
+(define-obsolete-variable-alias 'list-extract-default-directory
+  'list-manager-list-extract-default-directory "1.3.0")
+(define-obsolete-variable-alias 'list-extract-root-directory
+  'list-manager-list-extract-root-directory "1.3.0")
+(define-obsolete-variable-alias 'list-extract-default-days
+  'list-manager-list-extract-default-days "1.3.0")
+(define-obsolete-variable-alias 'list-extract-file-glob
+  'list-manager-list-extract-file-glob "1.3.0")
+(define-obsolete-variable-alias 'list-extract-date-regexp
+  'list-manager-list-extract-date-regexp "1.3.0")
+(define-obsolete-variable-alias 'list-extract-date-named-regexp
+  'list-manager-list-extract-date-named-regexp "1.3.0")
+(define-obsolete-variable-alias 'list-extract-environments
+  'list-manager-list-extract-environments "1.3.0")
+(define-obsolete-variable-alias 'list-extract-todo-only
+  'list-manager-list-extract-todo-only "1.3.0")
+(define-obsolete-variable-alias 'list-extract-dedup
+  'list-manager-list-extract-dedup "1.3.0")
+(define-obsolete-variable-alias 'list-extract-group-by-day
+  'list-manager-list-extract-group-by-day "1.3.0")
+(define-obsolete-variable-alias 'list-extract-output-environment
+  'list-manager-list-extract-output-environment "1.3.0")
+(define-obsolete-variable-alias 'list-extract-output-label
+  'list-manager-list-extract-output-label "1.3.0")
+(define-obsolete-variable-alias 'list-extract-result-buffer
+  'list-manager-list-extract-result-buffer "1.3.0")
+(define-obsolete-variable-alias 'list-extract-result-major-mode
+  'list-manager-list-extract-result-major-mode "1.3.0")
+(define-obsolete-variable-alias 'list-extract-org-file
+  'list-manager-list-extract-org-file "1.3.0")
+(define-obsolete-variable-alias 'list-extract-sort-files
+  'list-manager-list-extract-sort-files "1.3.0")
 
 
 ;;;; Shared helpers
@@ -1466,6 +1526,948 @@ line.  Return the number of items deleted."
     count))
 
 
+;;;; Comparing lists
+
+;; This section is derived from org-lists-compare, which carries the
+;; following notice.
+;;
+;; Copyright (C) 2025 Blaine Mooers and the University of Oklahoma Board
+;; of Regents
+;;
+;; Permission is hereby granted, free of charge, to any person obtaining a copy
+;; of this software and associated documentation files (the "Software"), to deal
+;; in the Software without restriction, including without limitation the rights
+;; to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+;; copies of the Software, and to permit persons to whom the Software is
+;; furnished to do so, subject to the following conditions:
+;;
+;; The above copyright notice and this permission notice shall be included in
+;; all copies or substantial portions of the Software.
+;;
+;; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+;; IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+;; FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+;; AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+;; LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+;; SOFTWARE.
+
+(defun list-manager-compare-read-file (filename)
+  "Read items from a text file into a list.
+Argument FILENAME is the path to the input file containing items.
+Returns a list of items with whitespace and newlines stripped."
+  (with-temp-buffer
+    (insert-file-contents filename)
+    (split-string (buffer-string) "\n" t "[ \t\n\r]+")))
+
+(defun list-manager-compare-get-list (headline)
+  "Extract a list of items under an org HEADLINE in the current buffer.
+Argument HEADLINE is the name of the org headline to search for.
+Returns a list of items (without the leading dash)."
+  (save-excursion
+    (goto-char (point-min))
+    (let ((items '()))
+      (when (re-search-forward (format "^\\*+ %s$" headline) nil t)
+        (forward-line)
+        (while (and (not (looking-at "^\\*")) (not (eobp)))
+          (when (looking-at "^[ \t]*- \\(.+\\)$")
+            (push (match-string-no-properties 1) items))
+          (forward-line)))
+      (nreverse items))))
+
+(defun list-manager-compare-show-diff (list1 list2 source1 source2)
+  "Compare two lists and display their differences.
+Arguments LIST1 and LIST2 are the lists to compare.
+SOURCE1 and SOURCE2 are descriptions of where the lists came from."
+  (let* ((set1 (seq-uniq list1))
+         (set2 (seq-uniq list2))
+         (only-in-first (seq-difference set1 set2))
+         (only-in-second (seq-difference set2 set1)))
+
+    (with-current-buffer (get-buffer-create "*Org Lists Comparison*")
+      (erase-buffer)
+      (org-mode)
+      (insert "#+TITLE: List Comparison Results\n\n")
+
+      (insert (format "Comparing lists from %s and %s:\n\n" source1 source2))
+
+      (insert "* Items unique to " source1 "\n")
+      (dolist (item (sort only-in-first #'string<))
+        (insert (format "- %s\n" item)))
+
+      (insert "\n* Items unique to " source2 "\n")
+      (dolist (item (sort only-in-second #'string<))
+        (insert (format "- %s\n" item)))
+
+      (insert "\n* Summary\n")
+      (insert (format "- Total items in %s: %d\n" source1 (length list1)))
+      (insert (format "- Total items in %s: %d\n" source2 (length list2)))
+      (insert (format "- Items unique to %s: %d\n" source1 (length only-in-first)))
+      (insert (format "- Items unique to %s: %d\n" source2 (length only-in-second)))
+
+      (display-buffer (current-buffer)))))
+
+;;;###autoload
+(defun list-manager-compare-lists ()
+  "Compare two lists and show the items unique to each.
+Prompt for the source of the lists, which is either two external
+files or two headlines of the current Org buffer.  Then show the
+comparison in the *Org Lists Comparison* buffer."
+  (interactive)
+  (let ((source-type (completing-read "Compare from: "
+                                      '("External Files" "Org Headlines")
+                                      nil t)))
+    (cond
+     ((string= source-type "External Files")
+      (let ((file1 (read-file-name "Enter first file name: "))
+            (file2 (read-file-name "Enter second file name: ")))
+        (list-manager-compare-show-diff
+         (list-manager-compare-read-file file1)
+         (list-manager-compare-read-file file2)
+         file1 file2)))
+
+     ((string= source-type "Org Headlines")
+      (let ((headline1 (read-string "Enter first headline: "))
+            (headline2 (read-string "Enter second headline: ")))
+        (if (derived-mode-p 'org-mode)
+            (list-manager-compare-show-diff
+             (list-manager-compare-get-list headline1)
+             (list-manager-compare-get-list headline2)
+             headline1 headline2)
+          (user-error "Please run this command in an org-mode buffer")))))))
+
+
+;;;; Sorting checklists by priority code
+
+;; A priority code is one letter followed by an integer, such as A1, B12,
+;; or C10.  Letters are compared first and numbers are compared as
+;; integers, so A2 sorts before A10.  Characters after the code, such as
+;; the asterisk in B1*, are ignored.  Items without a code move to the
+;; bottom, items with equal codes keep their order, and nested sub-items
+;; travel with their parent item.
+
+(defcustom list-manager-sort-checklist-done-first t
+  "When non-nil, completed items with the checkbox [X] sort to the top.
+When nil, completed items sort together with open items by code."
+  :type 'boolean
+  :group 'list-manager)
+
+(defconst list-manager--sort-checklist-item-regexp
+  (concat "[ \t]*"
+          "\\(?:[-+*]\\|[0-9]+[.)]\\)"          ; bullet or counter
+          "[ \t]+"
+          "\\(?:\\[\\([ X-]\\)\\][ \t]+\\)?"       ; optional checkbox
+          "\\(?:\\([A-Za-z]\\)\\([0-9]+\\)\\)?")     ; optional priority code
+  "Regexp that matches the start of a list item.
+Group 1 holds the checkbox state, group 2 the letter of the priority
+code, and group 3 its number.  Groups are nil when absent.")
+
+(defconst list-manager--sort-checklist-no-code
+  (list most-positive-fixnum most-positive-fixnum)
+  "Code part of the sort key for items that have no priority code.")
+
+(defun list-manager-sort-checklist-parse-code (code)
+  "Return CODE as a sort key of the form (LETTER NUMBER).
+CODE is a string such as \"A1\" or \"b12*\".  LETTER is the uppercase
+character code and NUMBER is an integer.  Return nil when CODE does
+not start with a priority code."
+  (when (and (stringp code)
+             (string-match "\\`\\([A-Za-z]\\)\\([0-9]+\\)" code))
+    (list (upcase (string-to-char (match-string 1 code)))
+          (string-to-number (match-string 2 code)))))
+
+(defun list-manager--sort-checklist-key ()
+  "Return the sort key of the list item at point as (RANK LETTER NUMBER).
+RANK is 0 for a completed item when `list-manager-sort-checklist-done-first'
+is non-nil and 1 otherwise.  Items without a priority code get
+`list-manager--sort-checklist-no-code' for LETTER and NUMBER, which sorts them
+to the bottom of their group."
+  (let ((done nil)
+        (code list-manager--sort-checklist-no-code))
+    (when (looking-at list-manager--sort-checklist-item-regexp)
+      (setq done (equal (match-string 1) "X"))
+      (when (match-string 2)
+        (setq code (list (upcase (string-to-char (match-string 2)))
+                         (string-to-number (match-string 3))))))
+    (cons (if (and done list-manager-sort-checklist-done-first) 0 1) code)))
+
+(defun list-manager-sort-checklist-key-less-p (a b)
+  "Return non-nil when sort key A belongs before sort key B.
+Keys are lists of integers compared element by element, so the
+first element that differs decides the order."
+  (catch 'decided
+    (while (and a b)
+      (cond ((< (car a) (car b)) (throw 'decided t))
+            ((> (car a) (car b)) (throw 'decided nil)))
+      (setq a (cdr a)
+            b (cdr b)))
+    nil))
+
+;;;###autoload
+(defun list-manager-sort-checklist ()
+  "Sort the org list at point by alphanumeric priority codes.
+Completed items come first when `list-manager-sort-checklist-done-first' is
+non-nil.  Within each group A1 goes to the top, then A2, ... A10,
+B1, and so on.  Point may be on any item of the list."
+  (interactive)
+  (unless (derived-mode-p 'org-mode)
+    (user-error "Not in an org-mode buffer"))
+  (unless (org-at-item-p)
+    (user-error "Point is not on a list item"))
+  (org-sort-list nil ?f
+                 #'list-manager--sort-checklist-key
+                 #'list-manager-sort-checklist-key-less-p))
+
+
+;;;; Aligning LaTeX items
+
+(defcustom list-manager-align-latex-items-indent 2
+  "Number of spaces to indent \\item entries.
+This is the indentation applied to all \\item commands when
+`list-manager-align-latex-items' is called."
+  :type 'integer
+  :group 'list-manager)
+
+;;;###autoload
+(defun list-manager-align-latex-items (beg end)
+  "Align LaTeX \\item indentation in the region from BEG to END.
+
+This function normalizes the leading whitespace before \\item
+commands so that all \\item entries have consistent indentation.
+The indentation level is controlled by `list-manager-align-latex-items-indent'
+\(default: 2 spaces).
+
+When called interactively, operates on the active region."
+  (interactive "r")
+  (save-excursion
+    (save-restriction
+      (narrow-to-region beg end)
+      (goto-char (point-min))
+      (let ((indent-string (make-string list-manager-align-latex-items-indent ?\s))
+            (item-regexp "^[ \t]*\\(\\\\item\\)"))
+        (while (re-search-forward item-regexp nil t)
+          (replace-match (concat indent-string "\\1") t))))))
+
+;;;###autoload
+(defun list-manager-align-latex-items-in-environment ()
+  "Align \\item indentation in the current LaTeX list environment.
+
+Automatically detects the boundaries of the enclosing itemize,
+enumerate, or description environment and aligns all \\item
+entries within it to `list-manager-align-latex-items-indent' spaces."
+  (interactive)
+  (save-excursion
+    ;; Find the beginning of the environment
+    (unless (re-search-backward
+             "\\\\begin{\\(itemize\\|enumerate\\|description\\)}" nil t)
+      (user-error "Not inside a list environment"))
+    (let ((env-begin (match-end 0))
+          (env-name (match-string 1)))
+      ;; Find the end of the environment
+      (unless (re-search-forward (format "\\\\end{%s}" env-name) nil t)
+        (user-error "Cannot find end of %s environment" env-name))
+      (let ((env-end (match-beginning 0)))
+        (list-manager-align-latex-items env-begin env-end)
+        (message "Aligned \\item entries in %s environment to %d spaces"
+                 env-name list-manager-align-latex-items-indent)))))
+
+;;;###autoload
+(defun list-manager-align-latex-items-with-indent (beg end indent)
+  "Align LaTeX \\item indentation in region from BEG to END using INDENT spaces.
+
+This function is like `list-manager-align-latex-items' but prompts for the
+indentation level rather than using `list-manager-align-latex-items-indent'.
+
+When called interactively, prompts for the number of spaces."
+  (interactive "r\nnIndent spaces: ")
+  (let ((list-manager-align-latex-items-indent indent))
+    (list-manager-align-latex-items beg end)))
+
+
+;;;; Marking items as checked
+
+(defun list-manager-insert-checked-after-item ()
+  "Insert [\\checked] after \\item or - on the current line.
+
+When the current line contains \\item, insert [\\checked] immediately
+after \\item with no intervening space.
+
+When the current line contains a dash list marker (- ), insert
+[\\checked] after the dash with a space before it.
+
+If neither pattern is found, display a message."
+  (interactive)
+  (save-excursion
+    (beginning-of-line)
+    (cond
+     ;; Case 1: LaTeX \item
+     ((re-search-forward "\\\\item" (line-end-position) t)
+      (insert "[\\checked]"))
+     ;; Case 2: Org-mode or Markdown dash list item
+     ((re-search-forward "^\\([ \t]*\\)- " (line-end-position) t)
+      (insert "[\\checked] "))
+     ;; No match found
+     (t
+      (message "No \\item or - found on current line")))))
+
+(defun list-manager-insert-checked-after-item-and-advance ()
+  "Insert [\\checked] after item marker and move to next line.
+
+Calls `list-manager-insert-checked-after-item' and then moves point to the
+beginning of the next line for convenient repeated use."
+  (interactive)
+  (list-manager-insert-checked-after-item)
+  (forward-line 1))
+
+
+;;;; Consolidating lists across LaTeX files
+
+;; These commands gather the itemized lists out of a set of LaTeX files and
+;; copy their items into one consolidated list.  They expect one file per
+;; day, in monthly subfolders, with a date in each file name: an ISO date
+;; such as 2026-09-26 or a day-month-name-year date such as
+;; 26September2026.  The motivating use is a daily log in which each file
+;; ends with a block of to-do items.
+
+(defcustom list-manager-list-extract-default-directory nil
+  "Directory where the file prompts start.
+Nil means start in `default-directory'.  For a monthly log you might set this
+to, for example, \"~/2026words/Content/\"."
+  :type '(choice (const :tag "Current directory" nil) directory))
+
+(defcustom list-manager-list-extract-root-directory nil
+  "Root folder the date commands search recursively for dated files.
+Nil falls back to `list-manager-list-extract-default-directory',
+and failing that you are prompted once.  Set it to the folder
+that holds your monthly subfolders so
+`list-manager-list-extract-last-days' never has to ask."
+  :type '(choice (const :tag "Fall back / prompt" nil) directory))
+
+(defcustom list-manager-list-extract-default-days 7
+  "Default number of days for `list-manager-list-extract-last-days'."
+  :type 'integer)
+
+(defcustom list-manager-list-extract-file-glob "*.tex"
+  "Shell wildcard used when adding a whole directory of files."
+  :type 'string)
+
+(defcustom list-manager-list-extract-date-regexp
+  "\\([0-9]\\{4\\}\\)-\\([0-9]\\{1,2\\}\\)-\\([0-9]\\{1,2\\}\\)"
+  "Regexp matching an ISO YYYY-MM-DD date in a file name.
+Groups 1, 2 and 3 are the year, month and day."
+  :type 'regexp)
+
+(defcustom list-manager-list-extract-date-named-regexp
+  (concat "\\([0-9]\\{1,2\\}\\)"
+          "\\(January\\|February\\|March\\|April\\|May\\|June\\|July"
+          "\\|August\\|September\\|October\\|November\\|December"
+          "\\|Jan\\|Feb\\|Mar\\|Apr\\|Jun\\|Jul\\|Aug\\|Sept\\|Sep"
+          "\\|Oct\\|Nov\\|Dec\\)"
+          "\\([0-9]\\{4\\}\\)")
+  "Regexp matching a DayMonthNameYear date in a file name.
+For example it matches the 26September2026 in \"26September2026.tex\".
+Group 1 is the day, group 2 the month name, and group 3 the year.
+Matching ignores case (see `list-manager--list-extract-file-date')."
+  :type 'regexp)
+
+(defconst list-manager--list-extract-month-names
+  '(("january" . 1) ("february" . 2) ("march" . 3) ("april" . 4)
+    ("may" . 5) ("june" . 6) ("july" . 7) ("august" . 8)
+    ("september" . 9) ("october" . 10) ("november" . 11) ("december" . 12)
+    ("jan" . 1) ("feb" . 2) ("mar" . 3) ("apr" . 4) ("jun" . 6)
+    ("jul" . 7) ("aug" . 8) ("sep" . 9) ("sept" . 9) ("oct" . 10)
+    ("nov" . 11) ("dec" . 12))
+  "Alist mapping lower-case English month names and abbreviations to numbers.")
+
+(defcustom list-manager-list-extract-environments '("itemize" "enumerate")
+  "List environment names whose items are gathered.
+A member is a LaTeX environment name such as \"itemize\" or \"enumerate\".
+Add \"description\" to include description lists.  Only top-level environments
+are matched; a list nested inside an item is kept inline in that item."
+  :type '(repeat string))
+
+(defcustom list-manager-list-extract-todo-only nil
+  "If non-nil, gather only to-do lists.
+A to-do list is an `itemize' whose \\begin carries an option containing
+\"unchecked\" (as in \\begin{itemize}[label=\\unchecked]) or one immediately
+preceded by a \"% TODO\" comment line."
+  :type 'boolean)
+
+(defcustom list-manager-list-extract-dedup t
+  "If non-nil, drop duplicate item text, keeping the first occurrence.
+Comparison ignores case and collapses surrounding whitespace, so a task
+carried from one day to the next appears once in the consolidated list."
+  :type 'boolean)
+
+(defcustom list-manager-list-extract-group-by-day t
+  "If non-nil, group the consolidated items under a per-day comment line.
+The comment names the source file and its date.  With it nil the items form
+one flat list with no separators."
+  :type 'boolean)
+
+(defcustom list-manager-list-extract-output-environment "itemize"
+  "Environment used for the consolidated list."
+  :type 'string)
+
+(defcustom list-manager-list-extract-output-label nil
+  "Optional label for the consolidated environment, or nil for a plain list.
+When non-nil it is the control sequence used as the item label, without the
+option brackets.  For example the string \"\\\\unchecked\" produces
+\\begin{itemize}[label=\\unchecked], which needs the enumitem package.  Nil
+produces a plain \\begin{itemize} with the standard bullets."
+  :type '(choice (const :tag "Plain list" nil) string))
+
+(defcustom list-manager-list-extract-result-buffer "*list-extract*"
+  "Name of the buffer that collects the consolidated list."
+  :type 'string)
+
+(defcustom list-manager-list-extract-result-major-mode #'latex-mode
+  "Major mode for the results buffer, or nil for no special mode.
+The mode is turned on with its mode hooks suppressed, so a heavy
+`latex-mode-hook', for example one that starts an LSP server, does not run in
+this scratch buffer.  Set this to nil if you would rather the results buffer
+stay in Fundamental mode."
+  :type '(choice (const :tag "None" nil) function))
+
+(defcustom list-manager-list-extract-org-file nil
+  "Default org file for the org-output commands.  Nil means always prompt."
+  :type '(choice (const :tag "Always prompt" nil) file))
+
+(defcustom list-manager-list-extract-sort-files t
+  "If non-nil, scan files in sorted (alphabetical) order.
+Date-stamped file names then come out in chronological order."
+  :type 'boolean)
+
+(defvar list-manager--list-extract-last-files nil
+  "File list used by the most recent extraction.")
+
+(defvar list-manager--list-extract-last-results nil
+  "Item plists produced by the most recent extraction.")
+
+;;;;; Dates in file names
+
+(defun list-manager--list-extract-encode (year month day)
+  "Return a Lisp time value for midnight on YEAR, MONTH, and DAY."
+  (encode-time (list 0 0 0 day month year nil -1 nil)))
+
+(defun list-manager--list-extract-month-number (name)
+  "Return the month number 1 to 12 for NAME, or nil if NAME is not a month."
+  (cdr (assoc (downcase name) list-manager--list-extract-month-names)))
+
+(defun list-manager--list-extract-file-date (file)
+  "Return the date encoded in FILE's name as a Lisp time value, or nil.
+Two filename styles are recognised: an ISO date such as
+2026-09-26 (see `list-manager-list-extract-date-regexp') and a
+day-month-name-year date such as 26September2026 (see
+`list-manager-list-extract-date-named-regexp').  The month name
+is matched without regard to case."
+  (let ((name (file-name-nondirectory file))
+        (case-fold-search t))
+    (cond
+     ((string-match list-manager-list-extract-date-regexp name)
+      (list-manager--list-extract-encode (string-to-number (match-string 1 name))
+                                         (string-to-number (match-string 2 name))
+                                         (string-to-number (match-string 3 name))))
+     ((string-match list-manager-list-extract-date-named-regexp name)
+      (let ((month (list-manager--list-extract-month-number (match-string 2 name))))
+        (when month
+          (list-manager--list-extract-encode (string-to-number (match-string 3 name))
+                                             month
+                                             (string-to-number (match-string 1 name)))))))))
+
+(defun list-manager--list-extract-today-midnight ()
+  "Return a Lisp time value for midnight today."
+  (let ((n (decode-time)))
+    (list-manager--list-extract-encode (nth 5 n) (nth 4 n) (nth 3 n))))
+
+(defun list-manager--list-extract-resolve-root ()
+  "Return the log root folder for the date commands."
+  (or list-manager-list-extract-root-directory
+      list-manager-list-extract-default-directory
+      (read-directory-name "Log root folder (searched recursively): "
+                           default-directory)))
+
+;;;;; File selection
+
+(defun list-manager--list-extract-files-in-directory (dir recursive)
+  "Return the files in DIR matching `list-manager-list-extract-file-glob'.
+If RECURSIVE is non-nil, descend into subdirectories."
+  (let ((dir (file-name-as-directory (expand-file-name dir)))
+        (re (wildcard-to-regexp list-manager-list-extract-file-glob)))
+    (if recursive
+        (directory-files-recursively dir re)
+      (directory-files dir t re))))
+
+(defun list-manager-list-extract-read-files ()
+  "Interactively build and return the list of .tex files to scan.
+You can add whole directories (one per monthly subfolder) and single files, so
+a week that spans two or more months is easy to cover."
+  (let ((files '())
+        (start (or list-manager-list-extract-default-directory default-directory))
+        (done nil))
+    (while (not done)
+      (let ((choice
+             (car (read-multiple-choice
+                   (format "Add to scan list (%d file(s) so far): " (length files))
+                   '((?d "directory" "Add every matching file in a folder")
+                     (?f "file"      "Add a single file")
+                     (?l "list"      "Show the files chosen so far")
+                     (?x "done"      "Finish and start scanning"))))))
+        (pcase choice
+          (?d (let* ((dir (read-directory-name "Folder to scan: " start))
+                     (rec (y-or-n-p "Include its subfolders too? "))
+                     (new (list-manager--list-extract-files-in-directory dir rec)))
+                (setq start dir)
+                (if new
+                    (progn (setq files (append files new))
+                           (message "Added %d file(s) from %s" (length new) dir))
+                  (message "No %s files in %s" list-manager-list-extract-file-glob dir))))
+          (?f (let ((f (read-file-name "File to add: " start nil t)))
+                (when (and f (file-readable-p f))
+                  (push (expand-file-name f) files)
+                  (message "Added %s" f))))
+          (?l (message "%s"
+                       (if files
+                           (mapconcat #'identity (reverse files) "\n")
+                         "(none chosen yet)")))
+          (?x (setq done t)))))
+    (setq files (delete-dups (mapcar #'expand-file-name files)))
+    (when list-manager-list-extract-sort-files
+      (setq files (sort files #'string<)))
+    (unless files (user-error "No files selected"))
+    files))
+
+(defun list-manager-list-extract-files-in-range (start end &optional root)
+  "Return dated .tex files under ROOT whose filename date is in [START, END].
+START and END are Lisp time values and the range is inclusive.  ROOT defaults
+to the log root (see `list-manager--list-extract-resolve-root') and is searched
+recursively, so files from any monthly subfolder are considered."
+  (let* ((root (file-name-as-directory
+                (expand-file-name (or root (list-manager--list-extract-resolve-root)))))
+         (cands (directory-files-recursively
+                 root (wildcard-to-regexp list-manager-list-extract-file-glob)))
+         (hits '()))
+    (dolist (f cands)
+      (let ((d (list-manager--list-extract-file-date f)))
+        (when (and d
+                   (not (time-less-p d start))
+                   (not (time-less-p end d)))
+          (push f hits))))
+    (setq hits (delete-dups hits))
+    (when list-manager-list-extract-sort-files (setq hits (sort hits #'string<)))
+    hits))
+
+(defun list-manager-list-extract-files-last-days (days &optional root)
+  "Return dated files under ROOT from the last DAYS days, ending today.
+DAYS counts today and the DAYS-1 days before it."
+  (let* ((end (list-manager--list-extract-today-midnight))
+         (start (time-subtract end (days-to-time (1- (max 1 days))))))
+    (list-manager-list-extract-files-in-range start end root)))
+
+;;;;; Scanning for lists and items
+
+(defconst list-manager--list-extract-env-token-regexp
+  "\\\\\\(?:begin\\|end\\){[A-Za-z*]+}\\|\\\\item\\b"
+  "Regexp matching a \\begin{...}, \\end{...}, or \\item token.")
+
+(defun list-manager--list-extract-target-env-p (env)
+  "Return non-nil if ENV is one of `list-manager-list-extract-environments'."
+  (member env list-manager-list-extract-environments))
+
+(defun list-manager--list-extract-skip-env-option ()
+  "Skip an optional [..] after \\begin{env} at point and return it, or nil."
+  (when (looking-at "[ \t]*\\(\\[[^][]*\\]\\)")
+    (goto-char (match-end 0))
+    (match-string 1)))
+
+(defun list-manager--list-extract-skip-item-option ()
+  "Skip whitespace then an optional [..] after \\item at point."
+  (skip-chars-forward " \t")
+  (when (looking-at "\\[[^][]*\\]")
+    (goto-char (match-end 0))))
+
+(defun list-manager--list-extract-matching-end ()
+  "Return the position of the \\end that closes the environment at point.
+Point must be just inside the environment body.  Return the buffer position of
+the backslash of the closing \\end, or nil if the environment is unbalanced."
+  (let ((depth 1))
+    (catch 'done
+      (while (re-search-forward "\\\\\\(begin\\|end\\){[A-Za-z*]+}" nil t)
+        (if (string= (match-string 1) "begin")
+            (setq depth (1+ depth))
+          (setq depth (1- depth))
+          (when (= depth 0)
+            (throw 'done (match-beginning 0)))))
+      nil)))
+
+(defun list-manager--list-extract-clean-item (s)
+  "Collapse whitespace in item text S to single spaces and trim it."
+  (string-trim (replace-regexp-in-string "[ \t\n\r]+" " " (or s ""))))
+
+(defun list-manager--list-extract-todo-list-p (env option begin-pos)
+  "Return non-nil if the list starting at BEGIN-POS is a to-do list.
+ENV is the environment name and OPTION its bracket option, or nil.  A to-do
+list is an itemize whose OPTION contains \"unchecked\", or one immediately
+preceded by a \"% TODO\" comment line."
+  (and (string= env "itemize")
+       (or (and option (string-match-p "unchecked" option))
+           (save-excursion
+             (goto-char begin-pos)
+             (forward-line -1)
+             (looking-at-p "[ \t]*% *TODO")))))
+
+(defun list-manager--list-extract-items-in-region (start end env file)
+  "Return item plists for the top-level \\item entries in START..END.
+ENV and FILE are recorded in each plist along with the item line and text."
+  (let ((items '())
+        (depth 0)
+        (text-start nil)
+        (item-line nil))
+    (save-excursion
+      (goto-char start)
+      (while (re-search-forward list-manager--list-extract-env-token-regexp end t)
+        (let ((tok (match-string 0)))
+          (cond
+           ((string-prefix-p "\\begin" tok) (setq depth (1+ depth)))
+           ((string-prefix-p "\\end" tok) (setq depth (1- depth)))
+           (t                                   ; \item
+            (when (= depth 0)
+              (when text-start
+                (push (list :file file :line item-line :env env
+                            :text (list-manager--list-extract-clean-item
+                                   (buffer-substring-no-properties
+                                    text-start (match-beginning 0))))
+                      items))
+              (setq item-line (line-number-at-pos (match-beginning 0)))
+              (goto-char (match-end 0))
+              (list-manager--list-extract-skip-item-option)
+              (setq text-start (point)))))))
+      (when text-start
+        (push (list :file file :line item-line :env env
+                    :text (list-manager--list-extract-clean-item
+                           (buffer-substring-no-properties text-start end)))
+              items)))
+    (nreverse items)))
+
+(defun list-manager--list-extract-scan-file (file)
+  "Return the item plists for every top-level target list in FILE.
+Each plist has :file :line :env :text, in document order.  A target list
+nested inside an item of another list is left inline and not matched again."
+  (let ((items '()))
+    (with-temp-buffer
+      (insert-file-contents file)
+      (goto-char (point-min))
+      (while (re-search-forward "\\\\begin{\\([A-Za-z*]+\\)}" nil t)
+        (let ((env (match-string 1))
+              (begin-pos (match-beginning 0)))
+          (when (list-manager--list-extract-target-env-p env)
+            (let* ((option (list-manager--list-extract-skip-env-option))  ; advances past [..]
+                   (body-start (point))
+                   (body-end (save-excursion
+                               (goto-char body-start)
+                               (list-manager--list-extract-matching-end))))
+              (when body-end
+                (when (or (not list-manager-list-extract-todo-only)
+                          (list-manager--list-extract-todo-list-p env option begin-pos))
+                  (setq items (append items
+                                      (list-manager--list-extract-items-in-region
+                                       body-start body-end env file))))
+                (goto-char body-end))))))
+      items)))
+
+(defun list-manager--list-extract-gather (files)
+  "Scan FILES and return the item plists, in file order, deduped if set."
+  (let ((ordered (if list-manager-list-extract-sort-files
+                     (sort (copy-sequence files) #'string<)
+                   files))
+        (all '())
+        (seen (make-hash-table :test 'equal)))
+    (dolist (f ordered)
+      (when (file-readable-p f)
+        (dolist (it (list-manager--list-extract-scan-file f))
+          (let ((key (downcase (plist-get it :text))))
+            (unless (and list-manager-list-extract-dedup (gethash key seen))
+              (when list-manager-list-extract-dedup (puthash key t seen))
+              (push it all))))))
+    (nreverse all)))
+
+;;;;; Results buffer (LaTeX)
+
+(defun list-manager--list-extract-env-begin ()
+  "Return the \\begin line for the consolidated environment."
+  (if list-manager-list-extract-output-label
+      (format "\\begin{%s}[label=%s]"
+              list-manager-list-extract-output-environment list-manager-list-extract-output-label)
+    (format "\\begin{%s}" list-manager-list-extract-output-environment)))
+
+(defun list-manager--list-extract-env-end ()
+  "Return the \\end line for the consolidated environment."
+  (format "\\end{%s}" list-manager-list-extract-output-environment))
+
+(defun list-manager--list-extract-format (items)
+  "Insert the consolidated list for ITEMS at point."
+  (insert (list-manager--list-extract-env-begin) "\n")
+  (let ((last-file nil))
+    (dolist (pl items)
+      (let ((file (plist-get pl :file))
+            (text (plist-get pl :text)))
+        (when (and list-manager-list-extract-group-by-day
+                   (not (equal file last-file)))
+          (let ((date (list-manager--list-extract-file-date file)))
+            (insert (format "%%%% ---- %s%s ----\n"
+                            (file-name-nondirectory file)
+                            (if date
+                                (format " : %s"
+                                        (format-time-string "%Y-%m-%d" date))
+                              ""))))
+          (setq last-file file))
+        (insert (format "\\item %s\n" text)))))
+  (insert (list-manager--list-extract-env-end) "\n"))
+
+(defun list-manager--list-extract-enable-result-mode ()
+  "Turn on `list-manager-list-extract-result-major-mode' in the current buffer.
+The mode hooks are suppressed, so a heavy `latex-mode-hook', for example one
+that starts an LSP server, does not run in this scratch results buffer.  If
+the mode cannot be enabled, fall back to `fundamental-mode' and report the
+problem rather than aborting the extraction."
+  (when list-manager-list-extract-result-major-mode
+    (condition-case err
+        ;; Bind `delayed-mode-hooks' so the hooks suppressed here are discarded
+        ;; on exit and never flushed into a later buffer.
+        (let ((delayed-mode-hooks nil))
+          (delay-mode-hooks (funcall list-manager-list-extract-result-major-mode)))
+      (error
+       (ignore-errors (fundamental-mode))
+       (message "list-extract: could not enable %s (%s); using fundamental-mode"
+                list-manager-list-extract-result-major-mode
+                (error-message-string err))))))
+
+(defun list-manager--list-extract-run (files)
+  "Gather lists from FILES into `list-manager-list-extract-result-buffer'.
+Return the list of item plists."
+  (setq list-manager--list-extract-last-files files)
+  (let* ((items (list-manager--list-extract-gather files))
+         (nfiles (length (seq-filter #'file-readable-p files)))
+         (buf (get-buffer-create list-manager-list-extract-result-buffer)))
+    (setq list-manager--list-extract-last-results items)
+    (with-current-buffer buf
+      (erase-buffer)
+      (list-manager--list-extract-enable-result-mode)
+      (list-manager-list-extract-result-mode 1)
+      (insert (format "%%%% list-extract: %d item(s) from %d file(s)\n"
+                      (length items) nfiles))
+      (insert (format "%%%% generated %s\n\n" (format-time-string "%Y-%m-%d %H:%M")))
+      (list-manager--list-extract-format items)
+      (goto-char (point-min)))
+    (display-buffer buf)
+    (message "list-extract: %d item(s) from %d file(s)" (length items) nfiles)
+    items))
+
+(defvar list-manager-list-extract-result-mode-map
+  (let ((m (make-sparse-keymap)))
+    (define-key m (kbd "C-c C-s") #'list-manager-list-extract-save-results)
+    (define-key m (kbd "C-c C-w") #'list-manager-list-extract-copy-list)
+    (define-key m (kbd "C-c C-o") #'list-manager-list-extract-results-to-org)
+    (define-key m (kbd "C-c C-f") #'list-manager-list-extract-again-files)
+    m)
+  "Keymap for `list-manager-list-extract-result-mode'.")
+
+(define-minor-mode list-manager-list-extract-result-mode
+  "Minor mode for the `list-manager-list-extract' results buffer."
+  :lighter " LstX")
+
+(defun list-manager-list-extract-copy-list ()
+  "Copy the consolidated list environment to the kill ring."
+  (interactive)
+  (let (b e)
+    (save-excursion
+      (goto-char (point-min))
+      (when (re-search-forward "^\\\\begin{" nil t)
+        (setq b (line-beginning-position)))
+      (goto-char (point-max))
+      (when (re-search-backward "^\\\\end{" nil t)
+        (setq e (line-end-position))))
+    (if (and b e (< b e))
+        (progn (kill-new (buffer-substring-no-properties b e))
+               (message "Copied the consolidated list to the kill ring"))
+      (message "No list found in the buffer"))))
+
+(defun list-manager-list-extract-save-results (file)
+  "Write the results buffer to FILE."
+  (interactive
+   (list (read-file-name "Save consolidated list to: "
+                         (or list-manager-list-extract-default-directory default-directory))))
+  (write-region (point-min) (point-max) file)
+  (message "Saved to %s" file))
+
+;;;;; Org output
+
+(defun list-manager--list-extract-read-org-file ()
+  "Read the target org file for the org-output commands."
+  (read-file-name
+   "Org file to append to: "
+   (and list-manager-list-extract-org-file (file-name-directory list-manager-list-extract-org-file))
+   list-manager-list-extract-org-file nil
+   (and list-manager-list-extract-org-file (file-name-nondirectory list-manager-list-extract-org-file))))
+
+(defun list-manager--list-extract-org-clean (s)
+  "Make S safe for an org headline: single line, no leading stars."
+  (setq s (replace-regexp-in-string "[\n\r]+" " " (or s "")))
+  (setq s (replace-regexp-in-string "\\`\\*+" "" s))
+  (string-trim s))
+
+(defun list-manager--list-extract-write-org (items files org-file top-heading)
+  "Append ITEMS to ORG-FILE as one org subtree under TOP-HEADING.
+FILES is used only for the top heading's properties.  When
+`list-manager-list-extract-group-by-day' is non-nil the items are
+grouped under a child heading per day; otherwise they form one
+org list under the top heading.  Return nil."
+  (with-current-buffer (find-file-noselect org-file)
+    (goto-char (point-max))
+    (unless (bolp) (insert "\n"))
+    (insert "\n")
+    (let ((top-start (point))
+          (stamp (format-time-string "[%Y-%m-%d %a %H:%M]")))
+      (insert (format "* %s\n" (list-manager--list-extract-org-clean top-heading)))
+      (insert ":PROPERTIES:\n")
+      (insert (format ":FILES: %d\n" (length (seq-filter #'file-readable-p files))))
+      (insert (format ":ITEMS: %d\n" (length items)))
+      (insert (format ":GENERATED: %s\n" stamp))
+      (insert ":END:\n")
+      (if list-manager-list-extract-group-by-day
+          (let ((last-file nil))
+            (dolist (pl items)
+              (let* ((file (plist-get pl :file))
+                     (date (list-manager--list-extract-file-date file))
+                     (datestr (and date (format-time-string "%Y-%m-%d" date))))
+                (unless (equal file last-file)
+                  (insert (format "** %s\n"
+                                  (list-manager--list-extract-org-clean
+                                   (if datestr
+                                       (format "%s  (%s)"
+                                               (file-name-nondirectory file) datestr)
+                                     (file-name-nondirectory file)))))
+                  (insert ":PROPERTIES:\n")
+                  (insert (format ":SOURCE: %s\n" (file-name-nondirectory file)))
+                  (when datestr (insert (format ":DATE: %s\n" datestr)))
+                  (insert ":END:\n")
+                  (setq last-file file))
+                (insert (format "- %s\n" (list-manager--list-extract-org-clean
+                                          (plist-get pl :text)))))))
+        (dolist (pl items)
+          (insert (format "- %s\n" (list-manager--list-extract-org-clean (plist-get pl :text))))))
+      (save-buffer)
+      (goto-char top-start)
+      (when (and (fboundp 'org-mode) (not (derived-mode-p 'org-mode)))
+        (org-mode))
+      (when (derived-mode-p 'org-mode) (ignore-errors (org-reveal))))
+    (pop-to-buffer (current-buffer)))
+  nil)
+
+;;;;; Main entry points
+
+;;;###autoload
+(defun list-manager-list-extract (files)
+  "Consolidate the itemized lists found in FILES into a buffer.
+Interactively, prompt for the files to scan (you may add several monthly
+subfolders and individual files).  The items are collected into
+`list-manager-list-extract-result-buffer' in file order."
+  (interactive (list (list-manager-list-extract-read-files)))
+  (list-manager--list-extract-run files))
+
+;;;###autoload
+(defun list-manager-list-extract-last-days (days &optional to-org)
+  "Consolidate the lists from files dated within the last DAYS days.
+The log root (`list-manager-list-extract-root-directory') is
+searched recursively and files whose name holds a date in range
+are kept, so you need not pick folders and a week spanning two
+months just works.  The ISO and day-month-name-year filename
+styles are both recognised.  With a prefix argument (non-nil
+TO-ORG), write the result to an org file instead of the buffer."
+  (interactive
+   (let* ((days (read-number "Number of days back (including today): "
+                             list-manager-list-extract-default-days))
+          (files (list-manager-list-extract-files-last-days days)))
+     (unless files (user-error "No dated files in the last %d day(s)" days))
+     (list days current-prefix-arg)))
+  (let ((files (list-manager-list-extract-files-last-days days)))
+    (unless files (user-error "No dated files in the last %d day(s)" days))
+    (if to-org
+        (list-manager-list-extract-to-org files (list-manager--list-extract-read-org-file)
+                                          (format "Last %d days: consolidated list" days))
+      (list-manager--list-extract-run files))))
+
+;;;###autoload
+(defun list-manager-list-extract-range (start end &optional to-org)
+  "Consolidate the lists from files whose date is in [START, END].
+START and END are Lisp time values (read interactively).  The log root is
+searched recursively.  With a prefix argument (non-nil TO-ORG), write to an
+org file."
+  (interactive
+   (let* ((start (list-manager--list-extract-read-date "Start date"))
+          (end (list-manager--list-extract-read-date "End date"))
+          (files (list-manager-list-extract-files-in-range start end)))
+     (unless files (user-error "No dated files in that range"))
+     (list start end current-prefix-arg)))
+  (let ((files (list-manager-list-extract-files-in-range start end)))
+    (unless files (user-error "No dated files in that range"))
+    (if to-org
+        (list-manager-list-extract-to-org files (list-manager--list-extract-read-org-file)
+                                          (format "%s to %s: consolidated list"
+                                                  (format-time-string "%Y-%m-%d" start)
+                                                  (format-time-string "%Y-%m-%d" end)))
+      (list-manager--list-extract-run files))))
+
+;;;###autoload
+(defun list-manager-list-extract-to-org (files org-file &optional top-heading)
+  "Consolidate the lists from FILES and append them to ORG-FILE.
+The items form one org subtree: a top-level heading (TOP-HEADING) with the
+items as an org list, grouped under a child heading per day when
+`list-manager-list-extract-group-by-day' is non-nil."
+  (interactive
+   (let* ((files (list-manager-list-extract-read-files))
+          (org-file (list-manager--list-extract-read-org-file)))
+     (list files org-file nil)))
+  (setq list-manager--list-extract-last-files files)
+  (let ((items (list-manager--list-extract-gather files)))
+    (setq list-manager--list-extract-last-results items)
+    (list-manager--list-extract-write-org
+     items files org-file
+     (or top-heading "List extract: consolidated list"))
+    (message "list-extract: wrote %d item(s) to %s" (length items) org-file)
+    items))
+
+;;;###autoload
+(defun list-manager-list-extract-results-to-org (org-file)
+  "Append the most recent consolidated list to ORG-FILE as an org subtree."
+  (interactive (list (list-manager--list-extract-read-org-file)))
+  (unless list-manager--list-extract-last-results
+    (user-error "No extraction results yet; run list-extract first"))
+  (list-manager--list-extract-write-org
+   list-manager--list-extract-last-results list-manager--list-extract-last-files org-file
+   "List extract: consolidated list")
+  (message "list-extract: wrote %d item(s) to %s"
+           (length list-manager--list-extract-last-results) org-file))
+
+(defun list-manager--list-extract-read-date (prompt)
+  "Read a date with PROMPT and return it as a Lisp time value.
+Uses `org-read-date' if available, otherwise reads a YYYY-MM-DD string."
+  (if (fboundp 'org-read-date)
+      (org-read-date nil t nil prompt)
+    (let ((s (read-string (concat prompt " (YYYY-MM-DD): "))))
+      (if (string-match list-manager-list-extract-date-regexp s)
+          (list-manager--list-extract-encode (string-to-number (match-string 1 s))
+                                             (string-to-number (match-string 2 s))
+                                             (string-to-number (match-string 3 s)))
+        (user-error "Could not parse date: %s" s)))))
+
+;;;###autoload
+(defun list-manager-list-extract-again-files ()
+  "Run `list-manager-list-extract' again with a new file selection."
+  (interactive)
+  (list-manager--list-extract-run (list-manager-list-extract-read-files)))
+
+
 ;;;; Key bindings
 
 (defconst list-manager--key-bindings
@@ -1522,7 +2524,21 @@ line.  Return the number of items deleted."
     ("s" . list-manager-split-line-by-sentences)
     ("b" . list-manager-remove-blank-lines-in-region)
     ("=" . list-manager-delete-redundant-items-in-region)
-    ("w" . list-manager-unwrap-to-one-sentence-per-line))
+    ("w" . list-manager-unwrap-to-one-sentence-per-line)
+    ;; Comparing and sorting
+    ("v" . list-manager-compare-lists)
+    ("S" . list-manager-sort-checklist)
+    ;; Aligning LaTeX items
+    ("a" . list-manager-align-latex-items)
+    ("A" . list-manager-align-latex-items-in-environment)
+    ;; Marking items as checked
+    ("h" . list-manager-insert-checked-after-item)
+    ("H" . list-manager-insert-checked-after-item-and-advance)
+    ;; Consolidating lists across LaTeX files
+    ("E e" . list-manager-list-extract)
+    ("E d" . list-manager-list-extract-last-days)
+    ("E r" . list-manager-list-extract-range)
+    ("E o" . list-manager-list-extract-to-org))
   "Keys of `list-manager-map' and the commands that they run.
 Each entry is (KEY . COMMAND), where KEY is in the notation of `kbd'.")
 
@@ -1546,6 +2562,67 @@ Bound to the `C-c x' prefix by default.")
 
 (global-set-key (kbd "C-c C-x n")
                 #'list-manager-org-convert-unordered-to-ordered-list)
+
+;; The two keys of the former insert-checked package.
+(global-set-key (kbd "C-s-d") #'list-manager-insert-checked-after-item)
+(global-set-key (kbd "C-s-S-d")
+                #'list-manager-insert-checked-after-item-and-advance)
+
+
+;;;; Obsolete names from the merged packages
+
+;; Remove this section to drop the names of the packages that were merged
+;; in version 1.3.0.  The obsolete option names are near the top of the
+;; file.
+
+(define-obsolete-function-alias 'org-lists-compare-read-file
+  #'list-manager-compare-read-file "1.3.0")
+(define-obsolete-function-alias 'org-lists-compare-get-list
+  #'list-manager-compare-get-list "1.3.0")
+(define-obsolete-function-alias 'org-lists-compare-show-diff
+  #'list-manager-compare-show-diff "1.3.0")
+(define-obsolete-function-alias 'org-lists-compare
+  #'list-manager-compare-lists "1.3.0")
+(define-obsolete-function-alias 'org-sort-checklist-parse-code
+  #'list-manager-sort-checklist-parse-code "1.3.0")
+(define-obsolete-function-alias 'org-sort-checklist-key-less-p
+  #'list-manager-sort-checklist-key-less-p "1.3.0")
+(define-obsolete-function-alias 'org-sort-checklist
+  #'list-manager-sort-checklist "1.3.0")
+(define-obsolete-function-alias 'align-latex-items
+  #'list-manager-align-latex-items "1.3.0")
+(define-obsolete-function-alias 'align-latex-items-in-environment
+  #'list-manager-align-latex-items-in-environment "1.3.0")
+(define-obsolete-function-alias 'align-latex-items-with-indent
+  #'list-manager-align-latex-items-with-indent "1.3.0")
+(define-obsolete-function-alias 'insert-checked-after-item
+  #'list-manager-insert-checked-after-item "1.3.0")
+(define-obsolete-function-alias 'insert-checked-after-item-and-advance
+  #'list-manager-insert-checked-after-item-and-advance "1.3.0")
+(define-obsolete-function-alias 'list-extract-read-files
+  #'list-manager-list-extract-read-files "1.3.0")
+(define-obsolete-function-alias 'list-extract-files-in-range
+  #'list-manager-list-extract-files-in-range "1.3.0")
+(define-obsolete-function-alias 'list-extract-files-last-days
+  #'list-manager-list-extract-files-last-days "1.3.0")
+(define-obsolete-function-alias 'list-extract-result-mode
+  #'list-manager-list-extract-result-mode "1.3.0")
+(define-obsolete-function-alias 'list-extract-copy-list
+  #'list-manager-list-extract-copy-list "1.3.0")
+(define-obsolete-function-alias 'list-extract-save-results
+  #'list-manager-list-extract-save-results "1.3.0")
+(define-obsolete-function-alias 'list-extract
+  #'list-manager-list-extract "1.3.0")
+(define-obsolete-function-alias 'list-extract-last-days
+  #'list-manager-list-extract-last-days "1.3.0")
+(define-obsolete-function-alias 'list-extract-range
+  #'list-manager-list-extract-range "1.3.0")
+(define-obsolete-function-alias 'list-extract-to-org
+  #'list-manager-list-extract-to-org "1.3.0")
+(define-obsolete-function-alias 'list-extract-results-to-org
+  #'list-manager-list-extract-results-to-org "1.3.0")
+(define-obsolete-function-alias 'list-extract-again-files
+  #'list-manager-list-extract-again-files "1.3.0")
 
 (provide 'list-manager)
 
