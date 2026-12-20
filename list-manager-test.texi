@@ -86,7 +86,7 @@ Provide confidence for MELPA submission.
 
 @section Test Coverage
 
-The test suite contains 160 tests covering:
+The test suite contains 164 tests covering:
 
 @itemize @bullet
 @item
@@ -187,7 +187,7 @@ The test was skipped (usually due to missing dependencies).
 Expected output for a successful run:
 
 @example
-Ran 160 tests, 149 results as expected, 0 unexpected
+Ran 164 tests, 149 results as expected, 0 unexpected
 @end example
 
 @node Test Categories

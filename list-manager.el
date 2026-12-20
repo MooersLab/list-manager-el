@@ -557,115 +557,138 @@ Developed with the help of Claude 3.5 Sonnet."
 A headline with one of these keywords is not copied to Next Week
 and is not marked DONE.")
 
-(defun list-manager--open-todo-lines (subtree-end)
-  "Return the open TODO headline lines from point to SUBTREE-END.
-Each line is indented by three spaces and keeps its newline."
+(defconst list-manager--unchecked-box-regexp
+  "^\\([ \t]*[-+] \\|[ \t]+\\* \\)\\[ \\]"
+  "Regexp matching an unchecked org checkbox item.
+Group 1 is the indentation and the bullet.  A star at column 0
+starts a headline, so a star bullet must be indented.")
+
+(defun list-manager--carried-line-p ()
+  "Return non-nil when the line at point should be carried forward.
+That is an open TODO headline or an unchecked checkbox item."
+  (let ((case-fold-search nil))
+    (if (looking-at org-complex-heading-regexp)
+        (let ((todo-state (match-string 2)))
+          (and todo-state
+               (not (member todo-state org-done-keywords))
+               (not (member todo-state
+                            list-manager--not-carried-todo-keywords))))
+      (looking-at-p list-manager--unchecked-box-regexp))))
+
+(defun list-manager--unfinished-lines (subtree-end)
+  "Return the lines to carry forward from the subtree of the heading at point.
+SUBTREE-END is the end of that subtree.  The lines are copied as
+they are, in buffer order, and each ends in a newline."
   (let ((lines '()))
     (save-excursion
-      (while (re-search-forward org-todo-regexp subtree-end t)
-        (let ((todo-state (match-string 1)))
-          (when (and todo-state
-                     (not (member todo-state
-                                  list-manager--not-carried-todo-keywords)))
-            (push (concat "   "
-                          (buffer-substring-no-properties
-                           (line-beginning-position)
-                           (1+ (line-end-position))))
-                  lines)))))
+      (forward-line 1)
+      (while (< (point) subtree-end)
+        (when (list-manager--carried-line-p)
+          (push (concat (buffer-substring-no-properties
+                         (line-beginning-position) (line-end-position))
+                        "\n")
+                lines))
+        (forward-line 1)))
     (nreverse lines)))
 
-(defun list-manager--unchecked-box-lines (subtree-end)
-  "Return the unchecked checkbox lines from point to SUBTREE-END.
-Each line is indented by three more spaces and ends in a newline."
-  (let ((lines '()))
-    (save-excursion
-      (goto-char (line-beginning-position))
-      (while (re-search-forward "^\\([ \t]*\\)\\([-+*]\\) \\[ \\]" subtree-end t)
-        (push (concat "   " (match-string 1) (match-string 2) " [ ] "
-                      (buffer-substring-no-properties
-                       (match-end 0) (line-end-position))
-                      "\n")
-              lines)))
-    (nreverse lines)))
+(defun list-manager--goto-next-week (level)
+  "Move to the Next Week heading at LEVEL.
+Create the heading at the end of the buffer when it is missing."
+  (goto-char (point-min))
+  (if (re-search-forward (format "^\\*\\{%d\\} Next Week" level) nil t)
+      (beginning-of-line)
+    (goto-char (point-max))
+    (unless (bolp) (insert "\n"))
+    (insert "\n" (make-string level ?*) " Next Week\n")
+    (forward-line -1)))
+
+(defun list-manager--append-to-subtree (text)
+  "Insert TEXT on its own lines after the subtree of the heading at point.
+TEXT must end in a newline.  Point is left after TEXT."
+  (org-end-of-subtree t)
+  (if (eobp)
+      (unless (bolp) (insert "\n"))
+    (forward-line 1))
+  (insert text))
+
+(defun list-manager--goto-next-week-category (category week-level)
+  "Move to the heading of CATEGORY under Next Week.
+WEEK-LEVEL is the level of the Next Week heading.  Create the
+category heading at the end of Next Week when it is missing."
+  (list-manager--goto-next-week week-level)
+  (let ((next-week-start (point))
+        (next-week-end (save-excursion (org-end-of-subtree t) (point)))
+        (category-regexp (format "^\\*\\{%d\\} %s\\(?:[ \t]\\|$\\)"
+                                 (1+ week-level) (regexp-quote category))))
+    (if (re-search-forward category-regexp next-week-end t)
+        (beginning-of-line)
+      (goto-char next-week-start)
+      (list-manager--append-to-subtree
+       (concat (make-string (1+ week-level) ?*) " " category "\n"))
+      (forward-line -1))))
 
 ;; Planning by the day or week in org means moving the unfinished items
 ;; forward.  Cutting and pasting them by hand for five categories takes a
 ;; long time, and org-agenda gives less control over where they land.
 (defun list-manager-carry-forward-todos ()
   "Carry forward undone TODOs and unchecked items to Next Week.
-The category structure of the current subtree is preserved.
+Call it with point on the heading of the current week.  The
+headings one level below are the categories.  Each open TODO
+headline and each unchecked checkbox item inside a category is
+copied, unchanged and in its original order, to the same category
+under the Next Week heading.  The originals are then marked DONE
+or checked.  Missing Next Week and category headings are created.
+
 Headlines marked DONE, CANCELLED, CANCELED, or SOMEDAY stay as
 they are and are not carried forward."
   (interactive)
   (save-excursion
-    (let* ((week-start (point))
+    (let* ((week-start (copy-marker (point)))
            (week-level (org-outline-level))
            (category-level (1+ week-level))
-           (categories '())
-           ;; Pairs of (CATEGORY . LINE), in buffer order once collected.
+           ;; Pairs of (CATEGORY . TEXT), in buffer order once collected.
            (carried '()))
 
       ;; Collect the unfinished lines of each category.
       (org-map-entries
        (lambda ()
          (when (= (org-outline-level) category-level)
-           (let ((category (org-get-heading t t t t))
-                 (subtree-end (save-excursion
-                                (org-end-of-subtree)
-                                (point))))
-             (push category categories)
-             (dolist (line (append (list-manager--open-todo-lines subtree-end)
-                                   (list-manager--unchecked-box-lines subtree-end)))
-               (push (cons category line) carried)))))
+           (let ((lines (list-manager--unfinished-lines
+                         (save-excursion (org-end-of-subtree t) (point)))))
+             (when lines
+               (push (cons (org-get-heading t t t t) (string-join lines))
+                     carried)))))
        t 'tree)
-      (setq categories (nreverse categories)
-            carried (nreverse carried))
 
-      ;; Find or create the Next Week heading.
-      (goto-char (point-min))
-      (let ((next-week-regexp
-             (concat "^\\*\\{" (number-to-string week-level) "\\} Next Week")))
-        (unless (re-search-forward next-week-regexp nil t)
-          (goto-char (point-max))
-          (insert "\n" (make-string week-level ?*) " Next Week\n")))
-
-      ;; Insert the carried lines under their category headings.
-      (dolist (category categories)
-        (let ((lines (mapcar #'cdr
-                             (cl-remove-if-not
-                              (lambda (entry) (string= (car entry) category))
-                              carried)))
-              (category-regexp
-               (concat "^\\*\\{" (number-to-string category-level) "\\} "
-                       (regexp-quote category))))
-          (when lines
-            (unless (re-search-forward category-regexp nil t)
-              (insert "\n" (make-string category-level ?*) " " category "\n"))
-            (dolist (line lines)
-              (insert line)))))
+      ;; Append them to their categories under Next Week.
+      (dolist (entry (nreverse carried))
+        (list-manager--goto-next-week-category (car entry) week-level)
+        (list-manager--append-to-subtree (cdr entry)))
 
       ;; Mark the carried TODO headlines as done.
       (goto-char week-start)
       (org-map-entries
        (lambda ()
-         (when (org-entry-is-todo-p)
-           (let ((todo-state (org-get-todo-state)))
-             (when (and todo-state
-                        (not (member todo-state
-                                     list-manager--not-carried-todo-keywords)))
-               (org-todo "DONE")))))
+         (when (and (> (org-outline-level) category-level)
+                    (org-entry-is-todo-p)
+                    (not (member (org-get-todo-state)
+                                 list-manager--not-carried-todo-keywords)))
+           (org-todo "DONE")))
        t 'tree)
 
-      ;; Mark the original checkboxes as done.
+      ;; Check the carried checkboxes.
       (goto-char week-start)
       (org-map-entries
        (lambda ()
-         (save-excursion
-           (while (re-search-forward "^\\([ \t]*[-+*] \\)\\[ \\]"
-                                     (save-excursion (outline-next-heading) (point))
-                                     t)
-             (replace-match "\\1[X]" t))))
-       t 'tree))))
+         (when (>= (org-outline-level) category-level)
+           (save-excursion
+             (while (re-search-forward
+                     list-manager--unchecked-box-regexp
+                     (save-excursion (outline-next-heading) (point))
+                     t)
+               (replace-match "\\1[X]" t)))))
+       t 'tree)
+      (set-marker week-start nil))))
 
 (defun list-manager-org-list-package-functions ()
   "Show a dashed org list of all functions in a package.

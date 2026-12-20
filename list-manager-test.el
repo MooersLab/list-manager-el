@@ -1791,6 +1791,93 @@ Returns the buffer contents after executing BODY."
     (should-not (string-match-p "Next Week\\(?:.\\|\n\\)*spelling" result))
     (should (string-match-p "Next Week\\(?:.\\|\n\\)*TODO Write paper" result))))
 
+(ert-deftest list-manager-test-carry-forward-copies-lines-unchanged ()
+  "Carried TODO lines stay headlines and checkbox lines keep their spacing."
+  (should
+   (equal (list-manager-test-with-org-outline '("TODO" "|" "DONE")
+              "* Week 1
+** Research
+*** TODO Write paper
+- [ ] refine structure
+"
+            (list-manager-carry-forward-todos))
+          "* Week 1
+** Research
+*** DONE Write paper
+- [X] refine structure
+
+* Next Week
+** Research
+*** TODO Write paper
+- [ ] refine structure
+")))
+
+(ert-deftest list-manager-test-carry-forward-into-existing-headings ()
+  "Carried lines go after the content of an existing category heading.
+A category that Next Week lacks is created at the end of Next Week."
+  (should
+   (equal (list-manager-test-with-org-outline '("TODO" "|" "DONE")
+              "* Week 1
+** Research
+*** TODO Write paper
+** Teaching
+*** TODO Grade exams
+* Next Week
+** Research
+*** TODO Existing item
+* Someday
+"
+            (list-manager-carry-forward-todos))
+          "* Week 1
+** Research
+*** DONE Write paper
+** Teaching
+*** DONE Grade exams
+* Next Week
+** Research
+*** TODO Existing item
+*** TODO Write paper
+** Teaching
+*** TODO Grade exams
+* Someday
+")))
+
+(ert-deftest list-manager-test-carry-forward-keeps-buffer-order ()
+  "A checkbox that sits under a TODO headline stays under it."
+  (let ((result (list-manager-test-with-org-outline '("TODO" "|" "DONE")
+                    "* Week 1
+** Research
+- [ ] loose box
+*** TODO Write paper
+  - [ ] outline it
+*** DONE Collect data
+*** TODO Submit paper"
+                  (list-manager-carry-forward-todos))))
+    (should (string-suffix-p "* Next Week
+** Research
+- [ ] loose box
+*** TODO Write paper
+  - [ ] outline it
+*** TODO Submit paper
+" result))))
+
+(ert-deftest list-manager-test-carry-forward-ignores-prose-and-other-levels ()
+  "Only headlines and boxes inside a category are carried or marked."
+  (let ((result (list-manager-test-with-org-outline '("TODO" "|" "DONE")
+                    "* Week 1
+- [ ] box above the categories
+** TODO Category with a keyword
+My todo list mentions TODO in prose.
+*** TODO Real task
+"
+                  (list-manager-carry-forward-todos))))
+    (should (string-match-p "^- \\[ \\] box above the categories$" result))
+    (should (string-match-p "^\\*\\* TODO Category with a keyword$" result))
+    (should (string-match-p "^\\*\\*\\* DONE Real task$" result))
+    (should-not (string-match-p "Next Week\\(?:.\\|\n\\)*prose" result))
+    (should (string-match-p "Next Week\n\\*\\* Category with a keyword\n\\*\\*\\* TODO Real task\n\\'"
+                            result))))
+
 (ert-deftest list-manager-test-add-backslashes-respects-case ()
   "Capitalized words that resemble LaTeX keywords are left alone."
   (let ((result (list-manager-test-with-temp-buffer
