@@ -2292,6 +2292,1826 @@ My todo list mentions TODO in prose.
   (should (keymapp (symbol-function 'list-manager-map))))
 
 ;;; ============================================================================
+;;; Merged Package Tests: Comparing Lists
+;;; ============================================================================
+
+;; Test Utilities
+
+(defmacro list-manager-test-with-org-buffer (&rest body)
+  "Create a temporary buffer and evaluate BODY there."
+  (declare (indent 0))
+  `(with-temp-buffer
+     (org-mode)
+     ,@body))
+
+(defun list-manager-test-temp-file-with-content (content)
+  "Create a temporary file with CONTENT and return its path."
+  (let ((temp-file (make-temp-file "org-lists-compare-test")))
+    (with-temp-file temp-file
+      (insert content))
+    temp-file))
+
+;; Test Data
+
+(defconst list-manager-test-compare-org-content
+  "* First List
+- item1
+- item2
+- item3
+
+* Second List
+- item4
+- item5
+- item6
+
+* Empty List
+
+* Mixed List
+- item1
+Text that should be ignored
+- item7
+")
+
+(defconst list-manager-test-compare-file-content-1
+  "item1
+item2
+item3
+")
+
+(defconst list-manager-test-compare-file-content-2
+  "item4
+item5
+item6
+")
+
+;; Tests for list-manager-compare-read-file
+
+(ert-deftest list-manager-test-compare-read-file ()
+  "Test reading items from a file."
+  (let* ((temp-file (list-manager-test-temp-file-with-content list-manager-test-compare-file-content-1))
+         (result (list-manager-compare-read-file temp-file)))
+    (unwind-protect
+        (progn
+          (should (equal result '("item1" "item2" "item3")))
+          (should (= (length result) 3))
+          (should (string= (car result) "item1")))
+      (delete-file temp-file))))
+
+(ert-deftest list-manager-test-compare-read-empty-file ()
+  "Test reading from an empty file."
+  (let* ((temp-file (list-manager-test-temp-file-with-content "")))
+    (unwind-protect
+        (should (equal (list-manager-compare-read-file temp-file) nil))
+      (delete-file temp-file))))
+
+(ert-deftest list-manager-test-compare-read-file-with-spaces ()
+  "Test reading from a file with extra whitespace."
+  (let* ((temp-file (list-manager-test-temp-file-with-content "  item1  \n\n  item2  \n")))
+    (unwind-protect
+        (should (equal (list-manager-compare-read-file temp-file)
+                       '("item1" "item2")))
+      (delete-file temp-file))))
+
+;; Tests for list-manager-compare-get-list
+
+(ert-deftest list-manager-test-compare-get-list ()
+  "Test extracting list items from an org headline."
+  (list-manager-test-with-org-buffer
+    (insert list-manager-test-compare-org-content)
+    (should (equal (list-manager-compare-get-list "First List")
+                   '("item1" "item2" "item3")))
+    (should (equal (list-manager-compare-get-list "Second List")
+                   '("item4" "item5" "item6")))
+    (should (equal (list-manager-compare-get-list "Empty List")
+                   nil))
+    (should (equal (list-manager-compare-get-list "Mixed List")
+                   '("item1" "item7")))))
+
+(ert-deftest list-manager-test-compare-get-nonexistent-list ()
+  "Test behavior when headline doesn't exist."
+  (list-manager-test-with-org-buffer
+    (insert list-manager-test-compare-org-content)
+    (should (equal (list-manager-compare-get-list "Nonexistent List") nil))))
+
+;; Tests for list-manager-compare-show-diff
+
+(ert-deftest list-manager-test-compare-show-diff ()
+  "Test the comparison output generation."
+  (let ((list1 '("item1" "item2" "item3"))
+        (list2 '("item3" "item4" "item5")))
+    (list-manager-compare-show-diff list1 list2 "Source1" "Source2")
+    (with-current-buffer "*Org Lists Comparison*"
+      (should (string-match "Items unique to Source1" (buffer-string)))
+      (should (string-match "- item1" (buffer-string)))
+      (should (string-match "- item2" (buffer-string)))
+      (should (string-match "Items unique to Source2" (buffer-string)))
+      (should (string-match "- item4" (buffer-string)))
+      (should (string-match "- item5" (buffer-string)))
+      (kill-buffer))))
+
+(ert-deftest list-manager-test-compare-show-diff-identical-lists ()
+  "Test comparison output with identical lists."
+  (let ((list '("item1" "item2")))
+    (list-manager-compare-show-diff list list "Source1" "Source2")
+    (with-current-buffer "*Org Lists Comparison*"
+      (should (string-match "Total items in Source1: 2" (buffer-string)))
+      (should (string-match "Items unique to Source1: 0" (buffer-string)))
+      (should (string-match "Items unique to Source2: 0" (buffer-string)))
+      (kill-buffer))))
+
+;; Tests for list-manager-compare-lists (interactive function)
+
+(ert-deftest list-manager-test-compare-interactive-file-comparison ()
+  "Test the interactive file comparison functionality."
+  (let* ((file1 (list-manager-test-temp-file-with-content list-manager-test-compare-file-content-1))
+         (file2 (list-manager-test-temp-file-with-content list-manager-test-compare-file-content-2))
+         (answers (list file1 file2)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'completing-read)
+                   (lambda (&rest _) "External Files"))
+                  ((symbol-function 'read-file-name)
+                   (lambda (&rest _) (pop answers))))
+          (call-interactively #'list-manager-compare-lists)
+          (with-current-buffer "*Org Lists Comparison*"
+            (should (string-match "Comparing lists from" (buffer-string)))
+            (kill-buffer)))
+      (delete-file file1)
+      (delete-file file2))))
+
+(ert-deftest list-manager-test-compare-interactive-org-comparison ()
+  "Test the interactive org headline comparison functionality."
+  (list-manager-test-with-org-buffer
+    (insert list-manager-test-compare-org-content)
+    (let ((answers (list "First List" "Second List")))
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (&rest _) "Org Headlines"))
+                ((symbol-function 'read-string)
+                 (lambda (&rest _) (pop answers))))
+        (call-interactively #'list-manager-compare-lists)
+        (with-current-buffer "*Org Lists Comparison*"
+          (should (string-match "Comparing lists from First List and Second List"
+                                (buffer-string)))
+          (kill-buffer))))))
+
+;;; ============================================================================
+;;; Merged Package Tests: Sorting Checklists by Priority Code
+;;; ============================================================================
+
+(defmacro list-manager-test--sort-checklist-with-org (text &rest body)
+  "Insert TEXT into a temporary org buffer, move to the first item, run BODY."
+  (declare (indent 1) (debug t))
+  `(with-temp-buffer
+     (org-mode)
+     (insert ,text)
+     (goto-char (point-min))
+     (re-search-forward "^[ \t]*[-+*0-9]" nil t)
+     (beginning-of-line)
+     ,@body))
+
+(defun list-manager-test--sort-checklist-sorted (text)
+  "Return TEXT after running `list-manager-sort-checklist' on its first list."
+  (list-manager-test--sort-checklist-with-org text
+    (list-manager-sort-checklist)
+    (buffer-string)))
+
+;;;; Unit tests for the helpers
+
+(ert-deftest list-manager-test-sort-checklist-parse-code ()
+  "Codes parse into (LETTER NUMBER) keys."
+  (should (equal (list-manager-sort-checklist-parse-code "A1") (list ?A 1)))
+  (should (equal (list-manager-sort-checklist-parse-code "c10") (list ?C 10)))
+  (should (equal (list-manager-sort-checklist-parse-code "B4*") (list ?B 4)))
+  (should-not (list-manager-sort-checklist-parse-code "Taxes"))
+  (should-not (list-manager-sort-checklist-parse-code "1A"))
+  (should-not (list-manager-sort-checklist-parse-code nil)))
+
+(ert-deftest list-manager-test-sort-checklist-less-p ()
+  "Letters compare first and numbers compare as integers."
+  (should (list-manager-sort-checklist-key-less-p '(?A 1) '(?A 2)))
+  (should (list-manager-sort-checklist-key-less-p '(?A 2) '(?A 10)))
+  (should (list-manager-sort-checklist-key-less-p '(?A 10) '(?B 1)))
+  (should-not (list-manager-sort-checklist-key-less-p '(?B 1) '(?A 10)))
+  (should-not (list-manager-sort-checklist-key-less-p '(?A 3) '(?A 3)))
+  (should (list-manager-sort-checklist-key-less-p '(0 ?C 9) '(1 ?A 1)))
+  (should-not (list-manager-sort-checklist-key-less-p '(1 ?A 1) '(0 ?C 9))))
+
+(ert-deftest list-manager-test-sort-checklist-key-at-point ()
+  "The key is read from the item at point."
+  (list-manager-test--sort-checklist-with-org "- [ ] B3* PCard PyMOL\n"
+    (should (equal (list-manager--sort-checklist-key) (list 1 ?B 3))))
+  (list-manager-test--sort-checklist-with-org "- [X] a12 Done item\n"
+    (should (equal (list-manager--sort-checklist-key) (list 0 ?A 12))))
+  (list-manager-test--sort-checklist-with-org "- [-] C2 Partial\n"
+    (should (equal (list-manager--sort-checklist-key) (list 1 ?C 2))))
+  (list-manager-test--sort-checklist-with-org "- No code here\n"
+    (should (equal (list-manager--sort-checklist-key)
+                   (cons 1 list-manager--sort-checklist-no-code))))
+  (list-manager-test--sort-checklist-with-org "- [X] Done, no code\n"
+    (should (equal (list-manager--sort-checklist-key)
+                   (cons 0 list-manager--sort-checklist-no-code)))))
+
+;;;; Integration tests for the command
+
+(ert-deftest list-manager-test-sort-checklist-example-list ()
+  "The example list from the request sorts as expected."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted
+     (concat "- [ ] A5* ODSW\n"
+             "- [ ] A1 Taxes\n"
+             "- [ ] A2 GFA preparation\n"
+             "- [ ] B1* SSRL travel\n"
+             "- [ ] B2* IUCr travel\n"
+             "- [ ] B3* PCard PyMOL\n"
+             "- [ ] B4* PCard check\n"
+             "- [ ] A4* Monzon disseration\n"
+             "- [ ] A6 436 data reduction scripts and analysis\n"
+             "- [ ] A7 Respond to Ghanian\n"))
+    (concat "- [ ] A1 Taxes\n"
+            "- [ ] A2 GFA preparation\n"
+            "- [ ] A4* Monzon disseration\n"
+            "- [ ] A5* ODSW\n"
+            "- [ ] A6 436 data reduction scripts and analysis\n"
+            "- [ ] A7 Respond to Ghanian\n"
+            "- [ ] B1* SSRL travel\n"
+            "- [ ] B2* IUCr travel\n"
+            "- [ ] B3* PCard PyMOL\n"
+            "- [ ] B4* PCard check\n"))))
+
+(ert-deftest list-manager-test-sort-checklist-numeric-order ()
+  "A10 sorts after A9 and C10 sorts last."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted
+     "- [ ] C10 Last\n- [ ] A10 Ten\n- [ ] A9 Nine\n- [ ] B1 Bee\n")
+    "- [ ] A9 Nine\n- [ ] A10 Ten\n- [ ] B1 Bee\n- [ ] C10 Last\n")))
+
+(ert-deftest list-manager-test-sort-checklist-case-insensitive ()
+  "Lowercase letters sort with their uppercase partners."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted "- [ ] b1 Two\n- [ ] A2 One\n- [ ] a1 Zero\n")
+    "- [ ] a1 Zero\n- [ ] A2 One\n- [ ] b1 Two\n")))
+
+(ert-deftest list-manager-test-sort-checklist-no-code-to-bottom ()
+  "Items without a code move to the bottom."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted "- [ ] Plain item\n- [ ] B1 Bee\n- [ ] A1 Ay\n")
+    "- [ ] A1 Ay\n- [ ] B1 Bee\n- [ ] Plain item\n")))
+
+(ert-deftest list-manager-test-sort-checklist-stable ()
+  "Items with equal codes keep their original order."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted "- [ ] B1 first\n- [ ] A1 Ay\n- [ ] B1 second\n")
+    "- [ ] A1 Ay\n- [ ] B1 first\n- [ ] B1 second\n")))
+
+(ert-deftest list-manager-test-sort-checklist-done-first ()
+  "Completed items move to the top and sort by code among themselves."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted
+     (concat "- [ ] A1 Taxes\n"
+             "- [X] B2* IUCr travel\n"
+             "- [ ] A2 GFA preparation\n"
+             "- [X] A5* ODSW\n"
+             "- [-] A3 Partial\n"))
+    (concat "- [X] A5* ODSW\n"
+            "- [X] B2* IUCr travel\n"
+            "- [ ] A1 Taxes\n"
+            "- [ ] A2 GFA preparation\n"
+            "- [-] A3 Partial\n"))))
+
+(ert-deftest list-manager-test-sort-checklist-done-no-code ()
+  "A completed item without a code sits at the bottom of the done group."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted
+     "- [ ] A1 Open\n- [X] Done plain\n- [X] B1 Done coded\n")
+    "- [X] B1 Done coded\n- [X] Done plain\n- [ ] A1 Open\n")))
+
+(ert-deftest list-manager-test-sort-checklist-done-first-off ()
+  "With the option off, completed items sort with open items."
+  (let ((list-manager-sort-checklist-done-first nil))
+    (should
+     (equal
+      (list-manager-test--sort-checklist-sorted
+       "- [X] B2 Done\n- [ ] A3 Open\n- [-] A1 Partial\n")
+      "- [-] A1 Partial\n- [ ] A3 Open\n- [X] B2 Done\n"))))
+
+(ert-deftest list-manager-test-sort-checklist-done-nested ()
+  "A completed parent moves to the top with its sub-items."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted
+     (concat "- [ ] A1 Open parent\n"
+             "  - [ ] open child\n"
+             "- [X] B1 Done parent\n"
+             "  - [X] done child\n"))
+    (concat "- [X] B1 Done parent\n"
+            "  - [X] done child\n"
+            "- [ ] A1 Open parent\n"
+            "  - [ ] open child\n"))))
+
+(ert-deftest list-manager-test-sort-checklist-no-checkbox ()
+  "Plain list items without checkboxes also sort."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted "- B1 Bee\n- A1 Ay\n")
+    "- A1 Ay\n- B1 Bee\n")))
+
+(ert-deftest list-manager-test-sort-checklist-nested-items ()
+  "Sub-items travel with their parent."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted
+     (concat "- [ ] B1 Parent B\n"
+             "  - [ ] child of B\n"
+             "- [ ] A1 Parent A\n"
+             "  - [ ] child of A\n"))
+    (concat "- [ ] A1 Parent A\n"
+            "  - [ ] child of A\n"
+            "- [ ] B1 Parent B\n"
+            "  - [ ] child of B\n"))))
+
+(ert-deftest list-manager-test-sort-checklist-point-mid-list ()
+  "Point may be on any item, not only the first."
+  (should
+   (equal
+    (with-temp-buffer
+      (org-mode)
+      (insert "- [ ] B1 Bee\n- [ ] A1 Ay\n- [ ] C1 See\n")
+      (goto-char (point-min))
+      (forward-line 2)
+      (list-manager-sort-checklist)
+      (buffer-string))
+    "- [ ] A1 Ay\n- [ ] B1 Bee\n- [ ] C1 See\n")))
+
+(ert-deftest list-manager-test-sort-checklist-only-current-list ()
+  "Text outside the list is left alone."
+  (should
+   (equal
+    (list-manager-test--sort-checklist-sorted
+     "- [ ] B1 Bee\n- [ ] A1 Ay\n\nParagraph.\n\n- [ ] Z9 Other list\n- [ ] A1 Other\n")
+    "- [ ] A1 Ay\n- [ ] B1 Bee\n\nParagraph.\n\n- [ ] Z9 Other list\n- [ ] A1 Other\n")))
+
+(ert-deftest list-manager-test-sort-checklist-error-not-on-item ()
+  "An error is raised when point is not on a list item."
+  (with-temp-buffer
+    (org-mode)
+    (insert "Just a paragraph.\n")
+    (goto-char (point-min))
+    (should-error (list-manager-sort-checklist) :type 'user-error)))
+
+(ert-deftest list-manager-test-sort-checklist-error-not-org ()
+  "An error is raised outside an Org buffer."
+  (with-temp-buffer
+    (fundamental-mode)
+    (insert "- [ ] A1 Ay\n")
+    (goto-char (point-min))
+    (should-error (list-manager-sort-checklist) :type 'user-error)))
+
+;;; ============================================================================
+;;; Merged Package Tests: Aligning LaTeX Items
+;;; ============================================================================
+
+;;; Test Helpers
+
+(defun list-manager-test--align-latex-items-run-on-string (input-string)
+  "Run `list-manager-align-latex-items' on INPUT-STRING and return the result."
+  (with-temp-buffer
+    (insert input-string)
+    (list-manager-align-latex-items (point-min) (point-max))
+    (buffer-string)))
+
+(defun list-manager-test--align-latex-items-run-with-indent (input-string indent)
+  "Run `list-manager-align-latex-items' on INPUT-STRING with INDENT spaces."
+  (let ((list-manager-align-latex-items-indent indent))
+    (list-manager-test--align-latex-items-run-on-string input-string)))
+
+(defun list-manager-test--align-latex-items-run-in-environment (input-string)
+  "Align the environment in INPUT-STRING and return the new text.
+Point is placed after the first \\item, then
+`list-manager-align-latex-items-in-environment' is called."
+  (with-temp-buffer
+    (insert input-string)
+    (goto-char (point-min))
+    (re-search-forward "\\\\item" nil t)
+    (list-manager-align-latex-items-in-environment)
+    (buffer-string)))
+
+(defmacro list-manager-test--align-latex-items-with-default-indent (&rest body)
+  "Execute BODY with default indent setting."
+  (declare (indent 0))
+  `(let ((list-manager-align-latex-items-indent 2))
+     ,@body))
+
+;;; Unit Tests for list-manager-align-latex-items
+
+(ert-deftest list-manager-test-align-latex-items-single-item-no-indent ()
+  "Test aligning a single \\item with no initial indentation."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let ((result (list-manager-test--align-latex-items-run-on-string "\\item First item\n")))
+      (should (string= result "  \\item First item\n")))))
+
+(ert-deftest list-manager-test-align-latex-items-single-item-with-indent ()
+  "Test aligning a single \\item that already has indentation."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let ((result (list-manager-test--align-latex-items-run-on-string "    \\item First item\n")))
+      (should (string= result "  \\item First item\n")))))
+
+(ert-deftest list-manager-test-align-latex-items-single-item-with-tabs ()
+  "Test aligning a single \\item with tab indentation."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let ((result (list-manager-test--align-latex-items-run-on-string "\t\\item First item\n")))
+      (should (string= result "  \\item First item\n")))))
+
+(ert-deftest list-manager-test-align-latex-items-single-item-mixed-whitespace ()
+  "Test aligning a single \\item with mixed tabs and spaces."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let ((result (list-manager-test--align-latex-items-run-on-string " \t  \t \\item First item\n")))
+      (should (string= result "  \\item First item\n")))))
+
+(ert-deftest list-manager-test-align-latex-items-multiple-items-consistent ()
+  "Test aligning multiple \\items that already have consistent indentation."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "  \\item First\n  \\item Second\n  \\item Third\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result input)))))
+
+(ert-deftest list-manager-test-align-latex-items-multiple-items-inconsistent ()
+  "Test aligning multiple \\items with inconsistent indentation."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "\\item First\n    \\item Second\n       \\item Third\n   \\item Fourth\n")
+           (expected "  \\item First\n  \\item Second\n  \\item Third\n  \\item Fourth\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-preserves-item-content ()
+  "Test that item content after \\item is preserved."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "   \\item First item with some text\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result "  \\item First item with some text\n")))))
+
+(ert-deftest list-manager-test-align-latex-items-preserves-item-brackets ()
+  "Test that \\item[label] format is preserved."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "     \\item[label] Description text\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result "  \\item[label] Description text\n")))))
+
+(ert-deftest list-manager-test-align-latex-items-multiple-items-with-brackets ()
+  "Test aligning multiple \\item[label] entries."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "\\item[short] First\n      \\item[longer label] Second\n")
+           (expected "  \\item[short] First\n  \\item[longer label] Second\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-mixed-item-formats ()
+  "Test aligning mixed \\item and \\item[label] entries."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "   \\item Plain item\n      \\item[label] Labeled item\n \\item Another plain\n")
+           (expected "  \\item Plain item\n  \\item[label] Labeled item\n  \\item Another plain\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-empty-region ()
+  "Test that empty region does not cause errors."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let ((result (list-manager-test--align-latex-items-run-on-string "")))
+      (should (string= result "")))))
+
+(ert-deftest list-manager-test-align-latex-items-no-items-in-region ()
+  "Test region with no \\item entries."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "Some text without items\nMore text here\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result input)))))
+
+(ert-deftest list-manager-test-align-latex-items-preserves-non-item-lines ()
+  "Test that lines without \\item are not modified."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "Some preamble text\n   \\item First item\nMiddle text\n     \\item Second item\nEnd text\n")
+           (expected "Some preamble text\n  \\item First item\nMiddle text\n  \\item Second item\nEnd text\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-item-at-start-of-line ()
+  "Test \\item at the very start of a line (no whitespace)."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "\\item First\n\\item Second\n")
+           (expected "  \\item First\n  \\item Second\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-multiline-item-content ()
+  "Test that multiline item content is handled correctly."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "    \\item First item that\n    continues on next line\n   \\item Second item\n")
+           (expected "  \\item First item that\n    continues on next line\n  \\item Second item\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+;;; Unit Tests for Custom Indent Values
+
+(ert-deftest list-manager-test-align-latex-items-indent-zero ()
+  "Test aligning with zero indentation."
+  (let* ((input "    \\item First\n      \\item Second\n")
+         (expected "\\item First\n\\item Second\n")
+         (result (list-manager-test--align-latex-items-run-with-indent input 0)))
+    (should (string= result expected))))
+
+(ert-deftest list-manager-test-align-latex-items-indent-one ()
+  "Test aligning with one space indentation."
+  (let* ((input "    \\item First\n      \\item Second\n")
+         (expected " \\item First\n \\item Second\n")
+         (result (list-manager-test--align-latex-items-run-with-indent input 1)))
+    (should (string= result expected))))
+
+(ert-deftest list-manager-test-align-latex-items-indent-four ()
+  "Test aligning with four space indentation."
+  (let* ((input "\\item First\n  \\item Second\n")
+         (expected "    \\item First\n    \\item Second\n")
+         (result (list-manager-test--align-latex-items-run-with-indent input 4)))
+    (should (string= result expected))))
+
+(ert-deftest list-manager-test-align-latex-items-indent-eight ()
+  "Test aligning with eight space indentation."
+  (let* ((input "  \\item First\n    \\item Second\n")
+         (expected "        \\item First\n        \\item Second\n")
+         (result (list-manager-test--align-latex-items-run-with-indent input 8)))
+    (should (string= result expected))))
+
+;;; Unit Tests for list-manager-align-latex-items-with-indent
+
+(ert-deftest list-manager-test-align-latex-items-with-indent-function ()
+  "Test `list-manager-align-latex-items-with-indent' function."
+  (with-temp-buffer
+    (insert "    \\item First\n      \\item Second\n")
+    (list-manager-align-latex-items-with-indent (point-min) (point-max) 3)
+    (should (string= (buffer-string) "   \\item First\n   \\item Second\n"))))
+
+(ert-deftest list-manager-test-align-latex-items-with-indent-does-not-modify-global ()
+  "Test that `list-manager-align-latex-items-with-indent' does not modify the global setting."
+  (let ((original-indent list-manager-align-latex-items-indent))
+    (with-temp-buffer
+      (insert "\\item Test\n")
+      (list-manager-align-latex-items-with-indent (point-min) (point-max) 10))
+    (should (= list-manager-align-latex-items-indent original-indent))))
+
+;;; Unit Tests for list-manager-align-latex-items-in-environment
+
+(ert-deftest list-manager-test-align-latex-items-in-itemize-environment ()
+  "Test aligning items within an itemize environment."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "\\begin{itemize}\n\\item First\n    \\item Second\n\\end{itemize}\n")
+           (expected "\\begin{itemize}\n  \\item First\n  \\item Second\n\\end{itemize}\n")
+           (result (list-manager-test--align-latex-items-run-in-environment input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-in-enumerate-environment ()
+  "Test aligning items within an enumerate environment."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "\\begin{enumerate}\n   \\item First\n       \\item Second\n\\end{enumerate}\n")
+           (expected "\\begin{enumerate}\n  \\item First\n  \\item Second\n\\end{enumerate}\n")
+           (result (list-manager-test--align-latex-items-run-in-environment input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-in-description-environment ()
+  "Test aligning items within a description environment."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "\\begin{description}\n  \\item[term] Definition\n      \\item[other] Another\n\\end{description}\n")
+           (expected "\\begin{description}\n  \\item[term] Definition\n  \\item[other] Another\n\\end{description}\n")
+           (result (list-manager-test--align-latex-items-run-in-environment input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-in-environment-preserves-begin-end ()
+  "Test that \\begin and \\end lines are not modified."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "  \\begin{itemize}\n    \\item Test\n  \\end{itemize}\n")
+           (result (list-manager-test--align-latex-items-run-in-environment input)))
+      ;; The \begin and \end lines should remain unchanged
+      (should (string-match-p "^  \\\\begin{itemize}" result))
+      (should (string-match-p "^  \\\\end{itemize}" result)))))
+
+(ert-deftest list-manager-test-align-latex-items-in-environment-error-outside ()
+  "Test that error is signaled when not inside a list environment."
+  (with-temp-buffer
+    (insert "Just some text without any environment\n")
+    (goto-char (point-min))
+    (should-error (list-manager-align-latex-items-in-environment) :type 'user-error)))
+
+(ert-deftest list-manager-test-align-latex-items-in-environment-error-no-end ()
+  "Test that error is signaled when end of environment is missing."
+  (with-temp-buffer
+    (insert "\\begin{itemize}\n\\item Test\n")
+    (goto-char (point-min))
+    (re-search-forward "\\\\item" nil t)
+    (should-error (list-manager-align-latex-items-in-environment) :type 'user-error)))
+
+;;; Edge Case Tests
+
+(ert-deftest list-manager-test-align-latex-items-edge-item-in-text ()
+  "Test that 'item' as part of other text is not matched."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "This is an item in text\n  \\item Real item\n")
+           (expected "This is an item in text\n  \\item Real item\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-edge-itemize-not-item ()
+  "Test behavior with \\itemize (note: matches \\item prefix)."
+  ;; The regex matches \item at the start, so \itemize is matched.
+  ;; This is acceptable because \itemize alone on a line is not valid LaTeX.
+  ;; In practice, you would have \begin{itemize}, not \itemize.
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "   \\itemize\n  \\item Real item\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      ;; Both lines are affected since \itemize starts with \item
+      (should (string-match-p "^  \\\\item" result)))))
+
+(ert-deftest list-manager-test-align-latex-items-edge-items-command ()
+  "Test behavior with \\items (note: matches \\item prefix)."
+  ;; The regex matches \item at the start, so \items is matched.
+  ;; This is acceptable because \items is not a valid LaTeX command.
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "   \\items\n  \\item Real item\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      ;; Both lines are affected since \items starts with \item
+      (should (string-match-p "^  \\\\item" result)))))
+
+(ert-deftest list-manager-test-align-latex-items-edge-item-with-special-chars ()
+  "Test \\item with special characters in content."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "    \\item $x^2 + y^2 = z^2$\n")
+           (expected "  \\item $x^2 + y^2 = z^2$\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-edge-item-with-braces ()
+  "Test \\item with braces in content."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "    \\item {nested {braces} here}\n")
+           (expected "  \\item {nested {braces} here}\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-edge-item-bracket-with-brackets ()
+  "Test \\item[label] where label contains brackets."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "    \\item[a] First\n")
+           (expected "  \\item[a] First\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-edge-empty-item ()
+  "Test \\item with no content after it."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "    \\item\n")
+           (expected "  \\item\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-edge-item-empty-bracket ()
+  "Test \\item[] with empty brackets."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "    \\item[] Empty label\n")
+           (expected "  \\item[] Empty label\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-edge-unicode-content ()
+  "Test \\item with Unicode content."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "    \\item Ümläüts and 日本語\n")
+           (expected "  \\item Ümläüts and 日本語\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-edge-very-long-indent ()
+  "Test \\item with very long initial indentation."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "                              \\item Lots of spaces\n")
+           (expected "  \\item Lots of spaces\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+(ert-deftest list-manager-test-align-latex-items-edge-crlf-line-endings ()
+  "Test handling of CRLF line endings."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "    \\item First\r\n      \\item Second\r\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      ;; Items should be aligned, line endings preserved
+      (should (string-match-p "^  \\\\item First" result))
+      (should (string-match-p "^  \\\\item Second" result)))))
+
+;;; Integration Tests
+
+(ert-deftest list-manager-test-align-latex-items-integration-full-document ()
+  "Integration test with a realistic LaTeX document fragment."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "\\section{Introduction}
+Some introductory text.
+
+\\begin{itemize}
+\\item First point
+    \\item Second point with more text
+        \\item Third point
+\\end{itemize}
+
+More text here.
+")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      ;; Check that items are aligned
+      (should (string-match-p "^  \\\\item First point" result))
+      (should (string-match-p "^  \\\\item Second point" result))
+      (should (string-match-p "^  \\\\item Third point" result))
+      ;; Check that other content is preserved
+      (should (string-match-p "\\\\section{Introduction}" result))
+      (should (string-match-p "Some introductory text" result))
+      (should (string-match-p "\\\\begin{itemize}" result))
+      (should (string-match-p "\\\\end{itemize}" result)))))
+
+(ert-deftest list-manager-test-align-latex-items-integration-nested-environments ()
+  "Integration test with nested list environments."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "\\begin{itemize}
+\\item Outer item 1
+    \\begin{enumerate}
+        \\item Inner item A
+            \\item Inner item B
+    \\end{enumerate}
+      \\item Outer item 2
+\\end{itemize}
+")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      ;; All \item commands should be aligned to 2 spaces
+      (should (string-match-p "^  \\\\item Outer item 1" result))
+      (should (string-match-p "^  \\\\item Inner item A" result))
+      (should (string-match-p "^  \\\\item Inner item B" result))
+      (should (string-match-p "^  \\\\item Outer item 2" result)))))
+
+(ert-deftest list-manager-test-align-latex-items-integration-description-list ()
+  "Integration test with a description list."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "\\begin{description}
+\\item[Term 1] Definition of term 1.
+      \\item[Longer Term] Definition of longer term.
+   \\item[T] Short term definition.
+\\end{description}
+")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string-match-p "^  \\\\item\\[Term 1\\]" result))
+      (should (string-match-p "^  \\\\item\\[Longer Term\\]" result))
+      (should (string-match-p "^  \\\\item\\[T\\]" result)))))
+
+(ert-deftest list-manager-test-align-latex-items-integration-region-subset ()
+  "Integration test operating on a subset of buffer."
+  (with-temp-buffer
+    (let ((list-manager-align-latex-items-indent 2))
+      (insert "Before region\n")
+      (insert "    \\item Should not change\n")
+      (let ((region-start (point)))
+        (insert "      \\item Should align\n")
+        (insert "        \\item Also align\n")
+        (let ((region-end (point)))
+          (insert "    \\item Should not change\n")
+          (insert "After region\n")
+          (list-manager-align-latex-items region-start region-end)
+          (let ((result (buffer-string)))
+            ;; Items inside region should be aligned
+            (should (string-match-p "^  \\\\item Should align" result))
+            (should (string-match-p "^  \\\\item Also align" result))
+            ;; Items outside region should not change
+            (should (string-match-p "^    \\\\item Should not change" result))))))))
+
+(ert-deftest list-manager-test-align-latex-items-integration-idempotent ()
+  "Integration test: running align twice should produce same result."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "\\item First\n    \\item Second\n       \\item Third\n")
+           (first-pass (list-manager-test--align-latex-items-run-on-string input))
+           (second-pass (list-manager-test--align-latex-items-run-on-string first-pass)))
+      (should (string= first-pass second-pass)))))
+
+(ert-deftest list-manager-test-align-latex-items-integration-preserves-point ()
+  "Integration test: point position should be reasonably preserved."
+  (with-temp-buffer
+    (let ((list-manager-align-latex-items-indent 2))
+      (insert "    \\item First\n    \\item Second\n")
+      (goto-char 10)  ; Somewhere in the buffer
+      (list-manager-align-latex-items (point-min) (point-max))
+      ;; Point should still be in a reasonable position
+      (should (>= (point) (point-min)))
+      (should (<= (point) (point-max))))))
+
+;;; Customization Tests
+
+(ert-deftest list-manager-test-align-latex-items-custom-variable-exists ()
+  "Test that customization variable exists and has correct default."
+  (should (boundp 'list-manager-align-latex-items-indent))
+  (should (integerp list-manager-align-latex-items-indent)))
+
+(ert-deftest list-manager-test-align-latex-items-custom-variable-type ()
+  "Test that customization variable accepts integer values."
+  (let ((list-manager-align-latex-items-indent 5))
+    (should (= list-manager-align-latex-items-indent 5))))
+
+(ert-deftest list-manager-test-align-latex-items-custom-group-exists ()
+  "Test that the indent option belongs to the package customization group."
+  (should (assq 'list-manager-align-latex-items-indent
+                (get 'list-manager 'custom-group))))
+
+;;; Regression Tests
+
+(ert-deftest list-manager-test-align-latex-items-regression-no-newline-at-end ()
+  "Regression test: handle buffer without trailing newline."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "    \\item No newline at end")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result "  \\item No newline at end")))))
+
+(ert-deftest list-manager-test-align-latex-items-regression-only-whitespace-lines ()
+  "Regression test: handle lines with only whitespace."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "    \\item First\n   \n    \\item Second\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string-match-p "^  \\\\item First" result))
+      (should (string-match-p "^  \\\\item Second" result))
+      ;; Whitespace-only line should be preserved
+      (should (string-match-p "\n   \n" result)))))
+
+(ert-deftest list-manager-test-align-latex-items-regression-consecutive-items ()
+  "Regression test: handle items with no content between them."
+  (list-manager-test--align-latex-items-with-default-indent
+    (let* ((input "  \\item\n    \\item\n      \\item\n")
+           (expected "  \\item\n  \\item\n  \\item\n")
+           (result (list-manager-test--align-latex-items-run-on-string input)))
+      (should (string= result expected)))))
+
+;;; ============================================================================
+;;; Merged Package Tests: Marking Items as Checked
+;;; ============================================================================
+
+;; Helper Macros
+
+(defmacro list-manager-test-with-insert-checked-buffer (initial-content &rest body)
+  "Create a temporary buffer with INITIAL-CONTENT and execute BODY.
+Returns the buffer content after BODY executes."
+  (declare (indent 1))
+  `(with-temp-buffer
+     (insert ,initial-content)
+     (goto-char (point-min))
+     ,@body
+     (buffer-string)))
+
+(defmacro list-manager-test-with-insert-checked-buffer-at-line (initial-content line-number &rest body)
+  "Create a buffer with INITIAL-CONTENT, go to LINE-NUMBER, execute BODY.
+Returns the buffer content after BODY executes."
+  (declare (indent 2))
+  `(with-temp-buffer
+     (insert ,initial-content)
+     (goto-char (point-min))
+     (forward-line (1- ,line-number))
+     ,@body
+     (buffer-string)))
+
+;; Unit Tests: list-manager-insert-checked-after-item with \item
+
+(ert-deftest list-manager-test-insert-checked-basic-item ()
+  "Test inserting [\\checked] after basic \\item."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item foo"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] foo"))))
+
+(ert-deftest list-manager-test-insert-checked-item-no-content ()
+  "Test inserting [\\checked] after \\item with no content."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked]"))))
+
+(ert-deftest list-manager-test-insert-checked-item-with-space ()
+  "Test inserting [\\checked] after \\item followed by space."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item "
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] "))))
+
+(ert-deftest list-manager-test-insert-checked-item-indented ()
+  "Test inserting [\\checked] after indented \\item."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "    \\item foo"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "    \\item[\\checked] foo"))))
+
+(ert-deftest list-manager-test-insert-checked-item-tab-indented ()
+  "Test inserting [\\checked] after tab-indented \\item."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\t\\item foo"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\t\\item[\\checked] foo"))))
+
+(ert-deftest list-manager-test-insert-checked-item-with-existing-optional ()
+  "Test inserting [\\checked] after \\item that already has optional arg."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item[label] foo"
+                  (list-manager-insert-checked-after-item))))
+    ;; Should insert after \item, before existing [label]
+    (should (string= result "\\item[\\checked][label] foo"))))
+
+(ert-deftest list-manager-test-insert-checked-item-in-itemize ()
+  "Test inserting [\\checked] in full itemize environment."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\begin{itemize}\n\\item first\n\\end{itemize}"
+                  (forward-line 1)
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\begin{itemize}\n\\item[\\checked] first\n\\end{itemize}"))))
+
+(ert-deftest list-manager-test-insert-checked-item-in-enumerate ()
+  "Test inserting [\\checked] in enumerate environment."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\begin{enumerate}\n\\item first\n\\end{enumerate}"
+                  (forward-line 1)
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\begin{enumerate}\n\\item[\\checked] first\n\\end{enumerate}"))))
+
+(ert-deftest list-manager-test-insert-checked-item-with-unchecked-label ()
+  "Test inserting [\\checked] after \\item in list with unchecked label style."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item 03:00-04:00 750words"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] 03:00-04:00 750words"))))
+
+(ert-deftest list-manager-test-insert-checked-item-point-at-end ()
+  "Test with point at end of line containing \\item."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item foo"
+                  (end-of-line)
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] foo"))))
+
+(ert-deftest list-manager-test-insert-checked-item-point-in-middle ()
+  "Test with point in middle of line containing \\item."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item foobar"
+                  (goto-char 8)  ; somewhere in "foobar"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] foobar"))))
+
+(ert-deftest list-manager-test-insert-checked-item-deeply-nested ()
+  "Test inserting [\\checked] in deeply nested itemize."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "        \\item nested task"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "        \\item[\\checked] nested task"))))
+
+;; Unit Tests: list-manager-insert-checked-after-item with dash lists
+
+(ert-deftest list-manager-test-insert-checked-basic-dash ()
+  "Test inserting [\\checked] after basic dash list item."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "- foo"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "- [\\checked] foo"))))
+
+(ert-deftest list-manager-test-insert-checked-dash-indented ()
+  "Test inserting [\\checked] after indented dash list item."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "  - foo"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "  - [\\checked] foo"))))
+
+(ert-deftest list-manager-test-insert-checked-dash-tab-indented ()
+  "Test inserting [\\checked] after tab-indented dash list item."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\t- foo"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\t- [\\checked] foo"))))
+
+(ert-deftest list-manager-test-insert-checked-dash-deeply-indented ()
+  "Test inserting [\\checked] after deeply indented dash list item."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "        - nested item"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "        - [\\checked] nested item"))))
+
+(ert-deftest list-manager-test-insert-checked-dash-empty-content ()
+  "Test inserting [\\checked] after dash with only space."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "- "
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "- [\\checked] "))))
+
+(ert-deftest list-manager-test-insert-checked-dash-mixed-indent ()
+  "Test inserting [\\checked] after dash with mixed space/tab indent."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    " \t - foo"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result " \t - [\\checked] foo"))))
+
+(ert-deftest list-manager-test-insert-checked-dash-point-at-end ()
+  "Test with point at end of line containing dash."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "- foo"
+                  (end-of-line)
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "- [\\checked] foo"))))
+
+(ert-deftest list-manager-test-insert-checked-dash-point-in-middle ()
+  "Test with point in middle of line containing dash."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "- foobar"
+                  (goto-char 5)
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "- [\\checked] foobar"))))
+
+;; Unit Tests: list-manager-insert-checked-after-item with no match
+
+(ert-deftest list-manager-test-insert-checked-no-match-empty-line ()
+  "Test that empty line produces no change."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    ""
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result ""))))
+
+(ert-deftest list-manager-test-insert-checked-no-match-plain-text ()
+  "Test that plain text line produces no change."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "This is just some text"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "This is just some text"))))
+
+(ert-deftest list-manager-test-insert-checked-no-match-dash-no-space ()
+  "Test that dash without following space does not match."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "-foo"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "-foo"))))
+
+(ert-deftest list-manager-test-insert-checked-no-match-dash-in-middle ()
+  "Test that dash in middle of line does not match."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "foo - bar"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "foo - bar"))))
+
+(ert-deftest list-manager-test-insert-checked-no-match-item-not-command ()
+  "Test that 'item' without backslash does not match."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "item foo"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "item foo"))))
+
+(ert-deftest list-manager-test-insert-checked-no-match-whitespace-only ()
+  "Test that whitespace-only line produces no change."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "    "
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "    "))))
+
+(ert-deftest list-manager-test-insert-checked-no-match-comment-line ()
+  "Test that LaTeX comment line produces no change."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "% \\item commented out"
+                  (list-manager-insert-checked-after-item))))
+    ;; Note: The implementation does not skip comments, so this will match
+    ;; This test documents actual behavior
+    (should (string= result "% \\item[\\checked] commented out"))))
+
+(ert-deftest list-manager-test-insert-checked-message-on-no-match ()
+  "Test that message is displayed when no match found."
+  (with-temp-buffer
+    (insert "no match here")
+    (goto-char (point-min))
+    (let ((messages nil))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args)
+                   (push (apply #'format fmt args) messages))))
+        (list-manager-insert-checked-after-item))
+      (should (member "No \\item or - found on current line" messages)))))
+
+;; Unit Tests: Point preservation (save-excursion)
+
+(ert-deftest list-manager-test-insert-checked-point-preserved-item ()
+  "Test that point position is preserved after inserting on \\item line."
+  (with-temp-buffer
+    (insert "\\item foo")
+    (goto-char 3)  ; After "\\it"
+    (let ((original-point (point)))
+      (list-manager-insert-checked-after-item)
+      (should (= (point) original-point)))))
+
+(ert-deftest list-manager-test-insert-checked-point-preserved-dash ()
+  "Test that point position is preserved after inserting on dash line."
+  (with-temp-buffer
+    (insert "- foo")
+    (goto-char 1)  ; At beginning
+    (let ((original-point (point)))
+      (list-manager-insert-checked-after-item)
+      (should (= (point) original-point)))))
+
+(ert-deftest list-manager-test-insert-checked-point-preserved-no-match ()
+  "Test that point position is preserved when no match."
+  (with-temp-buffer
+    (insert "plain text")
+    (goto-char 5)
+    (let ((original-point (point)))
+      (list-manager-insert-checked-after-item)
+      (should (= (point) original-point)))))
+
+(ert-deftest list-manager-test-insert-checked-point-preserved-end-of-line ()
+  "Test that point at end of line stays at the end of the line."
+  (with-temp-buffer
+    (insert "\\item foo")
+    (goto-char (point-max))
+    (list-manager-insert-checked-after-item)
+    (should (eolp))
+    (should (= (point) (point-max)))))
+
+;; Unit Tests: Multi-line buffer scenarios
+
+(ert-deftest list-manager-test-insert-checked-multiline-first-line ()
+  "Test inserting on first line of multi-line buffer."
+  (let ((result (list-manager-test-with-insert-checked-buffer-at-line
+                    "\\item first\n\\item second\n\\item third"
+                    1
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] first\n\\item second\n\\item third"))))
+
+(ert-deftest list-manager-test-insert-checked-multiline-middle-line ()
+  "Test inserting on middle line of multi-line buffer."
+  (let ((result (list-manager-test-with-insert-checked-buffer-at-line
+                    "\\item first\n\\item second\n\\item third"
+                    2
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item first\n\\item[\\checked] second\n\\item third"))))
+
+(ert-deftest list-manager-test-insert-checked-multiline-last-line ()
+  "Test inserting on last line of multi-line buffer."
+  (let ((result (list-manager-test-with-insert-checked-buffer-at-line
+                    "\\item first\n\\item second\n\\item third"
+                    3
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item first\n\\item second\n\\item[\\checked] third"))))
+
+(ert-deftest list-manager-test-insert-checked-mixed-content ()
+  "Test with mixed content types."
+  (let ((result (list-manager-test-with-insert-checked-buffer-at-line
+                    "Some header\n\\item task\n- another task\nPlain text"
+                    2
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "Some header\n\\item[\\checked] task\n- another task\nPlain text"))))
+
+(ert-deftest list-manager-test-insert-checked-mixed-content-dash ()
+  "Test with mixed content, selecting dash line."
+  (let ((result (list-manager-test-with-insert-checked-buffer-at-line
+                    "Some header\n\\item task\n- another task\nPlain text"
+                    3
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "Some header\n\\item task\n- [\\checked] another task\nPlain text"))))
+
+;; Unit Tests: list-manager-insert-checked-after-item-and-advance
+
+(ert-deftest list-manager-test-insert-checked-advance-basic ()
+  "Test that insert-and-advance moves to next line."
+  (with-temp-buffer
+    (insert "\\item first\n\\item second")
+    (goto-char (point-min))
+    (list-manager-insert-checked-after-item-and-advance)
+    (should (= (line-number-at-pos) 2))
+    (should (= (current-column) 0))))
+
+(ert-deftest list-manager-test-insert-checked-advance-inserts-correctly ()
+  "Test that insert-and-advance inserts [\\checked] correctly."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item first\n\\item second"
+                  (list-manager-insert-checked-after-item-and-advance))))
+    (should (string= result "\\item[\\checked] first\n\\item second"))))
+
+(ert-deftest list-manager-test-insert-checked-advance-at-last-line ()
+  "Test insert-and-advance behavior at last line of buffer."
+  (with-temp-buffer
+    (insert "\\item only line")
+    (goto-char (point-min))
+    (list-manager-insert-checked-after-item-and-advance)
+    ;; Should still be at end of buffer, no error
+    (should (= (point) (point-max)))))
+
+(ert-deftest list-manager-test-insert-checked-advance-repeated ()
+  "Test repeated calls to insert-and-advance."
+  (with-temp-buffer
+    (insert "\\item first\n\\item second\n\\item third")
+    (goto-char (point-min))
+    (list-manager-insert-checked-after-item-and-advance)
+    (list-manager-insert-checked-after-item-and-advance)
+    (should (= (line-number-at-pos) 3))
+    (should (string= (buffer-string)
+                     "\\item[\\checked] first\n\\item[\\checked] second\n\\item third"))))
+
+(ert-deftest list-manager-test-insert-checked-advance-no-match ()
+  "Test insert-and-advance still advances when no match."
+  (with-temp-buffer
+    (insert "plain text\n\\item second")
+    (goto-char (point-min))
+    (list-manager-insert-checked-after-item-and-advance)
+    (should (= (line-number-at-pos) 2))))
+
+(ert-deftest list-manager-test-insert-checked-advance-column-zero ()
+  "Test insert-and-advance always positions at column zero."
+  (with-temp-buffer
+    (insert "    \\item indented\n    \\item also indented")
+    (goto-char (point-min))
+    (forward-char 5)  ; Start in middle of line
+    (list-manager-insert-checked-after-item-and-advance)
+    (should (= (current-column) 0))))
+
+(ert-deftest list-manager-test-insert-checked-advance-with-dash ()
+  "Test insert-and-advance with dash list items."
+  (with-temp-buffer
+    (insert "- first\n- second\n- third")
+    (goto-char (point-min))
+    (list-manager-insert-checked-after-item-and-advance)
+    (list-manager-insert-checked-after-item-and-advance)
+    (should (= (line-number-at-pos) 3))
+    (should (string= (buffer-string)
+                     "- [\\checked] first\n- [\\checked] second\n- third"))))
+
+;; Integration Tests: Keybindings
+
+(ert-deftest list-manager-test-insert-checked-keybinding-c-s-d ()
+  "Test that the first global key runs the insert command."
+  (should (eq (global-key-binding (kbd "C-s-d")) 'list-manager-insert-checked-after-item)))
+
+(ert-deftest list-manager-test-insert-checked-keybinding-c-s-S-d ()
+  "Test that C-s-S-d is bound to list-manager-insert-checked-after-item-and-advance."
+  (should (eq (global-key-binding (kbd "C-s-S-d")) 'list-manager-insert-checked-after-item-and-advance)))
+
+;; Integration Tests: Feature and Interactive
+
+(ert-deftest list-manager-test-insert-checked-feature-provided ()
+  "Test that the feature of the merged package is provided."
+  (should (featurep 'list-manager)))
+
+(ert-deftest list-manager-test-insert-checked-function-interactive ()
+  "Test that list-manager-insert-checked-after-item is an interactive function."
+  (should (commandp 'list-manager-insert-checked-after-item)))
+
+(ert-deftest list-manager-test-insert-checked-advance-function-interactive ()
+  "Test that list-manager-insert-checked-after-item-and-advance is an interactive function."
+  (should (commandp 'list-manager-insert-checked-after-item-and-advance)))
+
+(ert-deftest list-manager-test-insert-checked-function-defined ()
+  "Test that list-manager-insert-checked-after-item function is defined."
+  (should (fboundp 'list-manager-insert-checked-after-item)))
+
+(ert-deftest list-manager-test-insert-checked-advance-function-defined ()
+  "Test that list-manager-insert-checked-after-item-and-advance function is defined."
+  (should (fboundp 'list-manager-insert-checked-after-item-and-advance)))
+
+;; Integration Tests: Real-world scenarios
+
+(ert-deftest list-manager-test-insert-checked-planning-template ()
+  "Test with actual planning template format."
+  (let ((template "\\subsection*{January 19}
+\\begin{itemize}[label=\\unchecked]
+\\item 03:00-04:00 750words
+\\item
+\\item
+\\end{itemize}"))
+    (with-temp-buffer
+      (insert template)
+      (goto-char (point-min))
+      (forward-line 2)  ; Go to 750words line
+      (list-manager-insert-checked-after-item)
+      (should (string-match-p "\\\\item\\[\\\\checked\\] 03:00-04:00 750words"
+                              (buffer-string))))))
+
+(ert-deftest list-manager-test-insert-checked-org-mode-checklist ()
+  "Test with a checklist in the Org style."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "* TODO Tasks\n- First task\n- Second task"
+                  (forward-line 1)
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "* TODO Tasks\n- [\\checked] First task\n- Second task"))))
+
+(ert-deftest list-manager-test-insert-checked-full-workflow ()
+  "Test a complete workflow of checking multiple items."
+  (with-temp-buffer
+    (insert "\\item Task 1\n\\item Task 2\n\\item Task 3\n")
+    (goto-char (point-min))
+    ;; Check first item and advance
+    (list-manager-insert-checked-after-item-and-advance)
+    ;; Skip second, check third
+    (forward-line 1)
+    (list-manager-insert-checked-after-item)
+    (should (string= (buffer-string)
+                     "\\item[\\checked] Task 1\n\\item Task 2\n\\item[\\checked] Task 3\n"))))
+
+(ert-deftest list-manager-test-insert-checked-weekly-planning ()
+  "Test with weekly planning template pattern."
+  (let ((template "\\subsection*{Week 3}
+Carryover TBDs:
+\\begin{itemize}[label=\\unchecked]
+\\item Review paper
+\\item Email collaborators
+\\item Submit grant
+\\end{itemize}"))
+    (with-temp-buffer
+      (insert template)
+      (goto-char (point-min))
+      (forward-line 3)  ; Go to "Review paper" line
+      (list-manager-insert-checked-after-item-and-advance)
+      (list-manager-insert-checked-after-item-and-advance)
+      (should (string-match-p "\\\\item\\[\\\\checked\\] Review paper" (buffer-string)))
+      (should (string-match-p "\\\\item\\[\\\\checked\\] Email collaborators" (buffer-string)))
+      (should (string-match-p "\\\\item Submit grant" (buffer-string))))))
+
+(ert-deftest list-manager-test-insert-checked-mixed-list-types ()
+  "Test buffer with both \\item and dash lists."
+  (with-temp-buffer
+    (insert "LaTeX list:\n\\item latex item\n\nMarkdown list:\n- markdown item\n")
+    (goto-char (point-min))
+    (forward-line 1)
+    (list-manager-insert-checked-after-item)
+    (forward-line 3)
+    (list-manager-insert-checked-after-item)
+    (should (string-match-p "\\\\item\\[\\\\checked\\] latex item" (buffer-string)))
+    (should (string-match-p "- \\[\\\\checked\\] markdown item" (buffer-string)))))
+
+;; Edge Case Tests
+
+(ert-deftest list-manager-test-insert-checked-unicode-content ()
+  "Test with unicode characters in content."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item café résumé"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] café résumé"))))
+
+(ert-deftest list-manager-test-insert-checked-very-long-line ()
+  "Test with very long line."
+  (let* ((long-content (make-string 1000 ?x))
+         (input (concat "\\item " long-content))
+         (result (list-manager-test-with-insert-checked-buffer
+                     input
+                   (list-manager-insert-checked-after-item))))
+    (should (string= result (concat "\\item[\\checked] " long-content)))))
+
+(ert-deftest list-manager-test-insert-checked-special-chars-in-content ()
+  "Test with special regex characters in content."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item foo [bar] (baz) {qux} $100"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] foo [bar] (baz) {qux} $100"))))
+
+(ert-deftest list-manager-test-insert-checked-item-priority ()
+  "Test that \\item takes priority over dash on same line."
+  ;; Edge case: if both patterns exist, \item should match first
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item - foo"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] - foo"))))
+
+(ert-deftest list-manager-test-insert-checked-multiple-items-same-line ()
+  "Test line with multiple \\item commands (edge case)."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item one \\item two"
+                  (list-manager-insert-checked-after-item))))
+    ;; Should only insert after first \item
+    (should (string= result "\\item[\\checked] one \\item two"))))
+
+(ert-deftest list-manager-test-insert-checked-backslash-in-content ()
+  "Test with backslashes in content."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item Use \\textbf{bold} text"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] Use \\textbf{bold} text"))))
+
+(ert-deftest list-manager-test-insert-checked-newline-only ()
+  "Test buffer with only newline."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\n"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\n"))))
+
+(ert-deftest list-manager-test-insert-checked-crlf-line-endings ()
+  "Test with CRLF line endings."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item first\r\n\\item second\r\n"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] first\r\n\\item second\r\n"))))
+
+(ert-deftest list-manager-test-insert-checked-item-at-buffer-end-no-newline ()
+  "Test \\item at buffer end without trailing newline."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item last"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] last"))))
+
+(ert-deftest list-manager-test-insert-checked-empty-buffer ()
+  "Test on completely empty buffer."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    ""
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result ""))))
+
+(ert-deftest list-manager-test-insert-checked-item-with-math ()
+  "Test \\item with LaTeX math content."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item Calculate $x^2 + y^2 = z^2$"
+                  (list-manager-insert-checked-after-item))))
+    (should (string= result "\\item[\\checked] Calculate $x^2 + y^2 = z^2$"))))
+
+;; Idempotency Tests
+
+(ert-deftest list-manager-test-insert-checked-already-checked-item ()
+  "Test inserting [\\checked] on line that already has it."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "\\item[\\checked] already done"
+                  (list-manager-insert-checked-after-item))))
+    ;; Will add another [\\checked] - documents current behavior
+    (should (string= result "\\item[\\checked][\\checked] already done"))))
+
+(ert-deftest list-manager-test-insert-checked-already-checked-dash ()
+  "Test inserting on dash line that already has [\\checked]."
+  (let ((result (list-manager-test-with-insert-checked-buffer
+                    "- [\\checked] already done"
+                  (list-manager-insert-checked-after-item))))
+    ;; Will add another [\\checked] - documents current behavior
+    (should (string= result "- [\\checked] [\\checked] already done"))))
+
+;; Buffer State Tests
+
+(ert-deftest list-manager-test-insert-checked-buffer-not-modified-on-no-match ()
+  "Test that buffer is not marked modified when no match found."
+  (with-temp-buffer
+    (insert "plain text")
+    (set-buffer-modified-p nil)
+    (list-manager-insert-checked-after-item)
+    ;; Buffer should still not be modified since no insertion happened
+    (should-not (buffer-modified-p))))
+
+(ert-deftest list-manager-test-insert-checked-buffer-modified-on-match ()
+  "Test that buffer is marked modified when insertion happens."
+  (with-temp-buffer
+    (insert "\\item foo")
+    (goto-char (point-min))
+    (set-buffer-modified-p nil)
+    (list-manager-insert-checked-after-item)
+    ;; Buffer should be modified
+    (should (buffer-modified-p))))
+
+(ert-deftest list-manager-test-insert-checked-narrowed-buffer ()
+  "Test behavior in narrowed buffer."
+  (with-temp-buffer
+    (insert "\\item outside\n\\item inside\n\\item outside2")
+    (goto-char (point-min))
+    (forward-line 1)
+    (narrow-to-region (line-beginning-position) (line-end-position))
+    (goto-char (point-min))
+    (list-manager-insert-checked-after-item)
+    (widen)
+    (should (string= (buffer-string)
+                     "\\item outside\n\\item[\\checked] inside\n\\item outside2"))))
+
+;;; ============================================================================
+;;; Merged Package Tests: Consolidating Lists Across LaTeX Files
+;;; ============================================================================
+
+(defvar list-manager-test--list-extract-dir
+  (file-name-directory (or load-file-name buffer-file-name default-directory))
+  "Directory holding this test file.")
+
+(defun list-manager-test--list-extract-fixtures ()
+  "Return the absolute path of the fixtures directory."
+  (expand-file-name "test/fixtures/" list-manager-test--list-extract-dir))
+
+(defun list-manager-test--list-extract-file (rel)
+  "Return the absolute path of fixture REL."
+  (expand-file-name rel (list-manager-test--list-extract-fixtures)))
+
+(defun list-manager-test--list-extract-sep ()
+  "Return the 2026-09 fixture file."
+  (list-manager-test--list-extract-file "2026-09/sample-2026-09-14.tex"))
+
+(defun list-manager-test--list-extract-oct ()
+  "Return the 2026-10 fixture file."
+  (list-manager-test--list-extract-file "2026-10/sample-2026-10-02.tex"))
+
+(defun list-manager-test--list-extract-texts (items)
+  "Return the :text strings of ITEMS."
+  (mapcar (lambda (pl) (plist-get pl :text)) items))
+
+;;;; Scanning and item extraction
+
+(ert-deftest list-manager-test-list-extract-scan-itemize-and-enumerate ()
+  "The default scan gathers both enumerate and itemize items, in order."
+  (let ((list-manager-list-extract-environments '("itemize" "enumerate"))
+        (list-manager-list-extract-todo-only nil))
+    (let ((texts (list-manager-test--list-extract-texts
+                  (list-manager--list-extract-scan-file (list-manager-test--list-extract-sep)))))
+      (should (= (length texts) 5))
+      (should (equal (nth 0 texts) "Draft the agenda."))
+      (should (equal (nth 1 texts) "Book the room."))
+      (should (equal (nth 2 texts) "Reply to my brother."))
+      (should (equal (nth 4 texts) "Buy groceries.")))))
+
+(ert-deftest list-manager-test-list-extract-nested-list-stays-inline ()
+  "A list nested in an item is kept inline, not promoted to its own items."
+  (let ((list-manager-list-extract-environments '("itemize" "enumerate")))
+    (let ((texts (list-manager-test--list-extract-texts
+                  (list-manager--list-extract-scan-file (list-manager-test--list-extract-sep)))))
+      ;; The nested sub-items never appear as standalone items.
+      (should-not (member "the significance paragraph," texts))
+      (should-not (member "the preliminary data." texts))
+      ;; They survive inline inside their parent item.
+      (let ((parent (nth 3 texts)))
+        (should (string-prefix-p "Rework the grant aims page, specifically:" parent))
+        (should (string-match-p "significance paragraph" parent))
+        (should (string-match-p "preliminary data" parent))))))
+
+(ert-deftest list-manager-test-list-extract-environments-filter ()
+  "`list-manager-list-extract-environments' restricts which environments are gathered."
+  (let ((f (list-manager-test--list-extract-sep)))
+    (let ((list-manager-list-extract-environments '("itemize")))
+      (should (= (length (list-manager--list-extract-scan-file f)) 3)))
+    (let ((list-manager-list-extract-environments '("enumerate")))
+      (should (= (length (list-manager--list-extract-scan-file f)) 2)))))
+
+(ert-deftest list-manager-test-list-extract-todo-only ()
+  "With `list-manager-list-extract-todo-only', only the unchecked itemize is gathered."
+  (let ((list-manager-list-extract-environments '("itemize" "enumerate"))
+        (list-manager-list-extract-todo-only t))
+    (let ((texts (list-manager-test--list-extract-texts
+                  (list-manager--list-extract-scan-file (list-manager-test--list-extract-sep)))))
+      (should (= (length texts) 3))
+      (should (member "Reply to my brother." texts))
+      (should-not (member "Draft the agenda." texts)))))
+
+;;;; Gathering across files and dedup
+
+(ert-deftest list-manager-test-list-extract-gather-dedup ()
+  "Dedup drops a repeated item; without it every item is kept."
+  (let ((files (list (list-manager-test--list-extract-sep) (list-manager-test--list-extract-oct)))
+        (list-manager-list-extract-environments '("itemize" "enumerate")))
+    (let ((list-manager-list-extract-dedup t))
+      (let ((texts (list-manager-test--list-extract-texts (list-manager--list-extract-gather files))))
+        (should (= (length texts) 6))
+        ;; "Buy groceries." appears once, from the September file.
+        (should (= (seq-count (lambda (s) (equal s "Buy groceries.")) texts) 1))
+        (should (member "Finish the budget." texts))))
+    (let ((list-manager-list-extract-dedup nil))
+      (should (= (length (list-manager--list-extract-gather files)) 7)))))
+
+;;;; Results buffer formatting
+
+(ert-deftest list-manager-test-list-extract-group-by-day-comments ()
+  "Grouping by day inserts a per-file comment; flat mode does not."
+  (let ((files (list (list-manager-test--list-extract-sep) (list-manager-test--list-extract-oct)))
+        (list-manager-list-extract-environments '("itemize" "enumerate")))
+    (let ((list-manager-list-extract-group-by-day t))
+      (list-manager--list-extract-run files)
+      (with-current-buffer list-manager-list-extract-result-buffer
+        (should (save-excursion
+                  (goto-char (point-min))
+                  (search-forward "---- sample-2026-09-14.tex : 2026-09-14 ----" nil t)))
+        (should (save-excursion
+                  (goto-char (point-min))
+                  (search-forward "---- sample-2026-10-02.tex : 2026-10-02 ----" nil t)))))
+    (let ((list-manager-list-extract-group-by-day nil))
+      (list-manager--list-extract-run files)
+      (with-current-buffer list-manager-list-extract-result-buffer
+        (should-not (save-excursion
+                      (goto-char (point-min))
+                      (search-forward "----" nil t)))))))
+
+(ert-deftest list-manager-test-list-extract-output-plain-vs-label ()
+  "The output environment is plain by default and labelled when asked."
+  (let ((files (list (list-manager-test--list-extract-sep)))
+        (list-manager-list-extract-environments '("itemize")))
+    (let ((list-manager-list-extract-output-label nil))
+      (list-manager--list-extract-run files)
+      (with-current-buffer list-manager-list-extract-result-buffer
+        (should (save-excursion (goto-char (point-min))
+                                (search-forward "\\begin{itemize}\n" nil t)))))
+    (let ((list-manager-list-extract-output-label "\\unchecked"))
+      (list-manager--list-extract-run files)
+      (with-current-buffer list-manager-list-extract-result-buffer
+        (should (save-excursion
+                  (goto-char (point-min))
+                  (search-forward "\\begin{itemize}[label=\\unchecked]" nil t)))))))
+
+(ert-deftest list-manager-test-list-extract-copy-list ()
+  "`list-manager-list-extract-copy-list' copies the consolidated environment."
+  (let ((files (list (list-manager-test--list-extract-sep)))
+        (list-manager-list-extract-environments '("itemize")))
+    (list-manager--list-extract-run files)
+    (with-current-buffer list-manager-list-extract-result-buffer
+      (list-manager-list-extract-copy-list)
+      (let ((top (current-kill 0)))
+        (should (string-match-p "\\\\begin{itemize}" top))
+        (should (string-match-p "\\\\end{itemize}" top))
+        (should (string-match-p "Reply to my brother\\." top))))))
+
+;;;; Results buffer robustness
+
+(ert-deftest list-manager-test-list-extract-result-mode-hook-error-does-not-abort ()
+  "A failing mode hook does not abort extraction or run in the scratch buffer."
+  (require 'tex-mode)
+  (let ((files (list (list-manager-test--list-extract-sep)))
+        (list-manager-list-extract-environments '("itemize"))
+        (ran nil))
+    (let ((fn (lambda () (setq ran t) (error "Boom from a mode hook"))))
+      (add-hook 'latex-mode-hook fn)
+      (add-hook 'text-mode-hook fn)
+      (unwind-protect
+          (progn
+            (list-manager--list-extract-run files)
+            (with-current-buffer list-manager-list-extract-result-buffer
+              (should (save-excursion (goto-char (point-min))
+                                      (search-forward "Reply to my brother." nil t))))
+            (should-not ran))
+        (remove-hook 'latex-mode-hook fn)
+        (remove-hook 'text-mode-hook fn)))))
+
+;;;; Dates in file names
+
+(ert-deftest list-manager-test-list-extract-file-date-parsing ()
+  "Both ISO and day-month-name-year file names parse to the right date."
+  (should (equal (list-manager--list-extract-file-date "sample-2026-09-14.tex")
+                 (list-manager--list-extract-encode 2026 9 14)))
+  (should (equal (list-manager--list-extract-file-date "26September2026.tex")
+                 (list-manager--list-extract-encode 2026 9 26)))
+  (should (equal (list-manager--list-extract-file-date "3Oct2026.tex")
+                 (list-manager--list-extract-encode 2026 10 3)))
+  (should (null (list-manager--list-extract-file-date "notes.tex"))))
+
+(ert-deftest list-manager-test-list-extract-files-in-range ()
+  "A date range filters the fixtures and spans two monthly subfolders."
+  (let ((root (list-manager-test--list-extract-fixtures))
+        (list-manager-list-extract-sort-files t))
+    (let ((sep (list-manager-list-extract-files-in-range
+                (list-manager--list-extract-encode 2026 9 1)
+                (list-manager--list-extract-encode 2026 9 30)
+                root)))
+      (should (= (length sep) 1))
+      (should (string= (file-name-nondirectory (car sep))
+                       "sample-2026-09-14.tex")))
+    (let ((both (list-manager-list-extract-files-in-range
+                 (list-manager--list-extract-encode 2026 9 1)
+                 (list-manager--list-extract-encode 2026 10 31)
+                 root)))
+      (should (= (length both) 2)))))
+
+(ert-deftest list-manager-test-list-extract-named-date-range-and-last-days ()
+  "Range and last-N-days selectors work on day-month-name-year filenames."
+  (let ((dir (make-temp-file "list-manager-list-extract-named-" t))
+        (list-manager-list-extract-sort-files t))
+    (unwind-protect
+        (progn
+          (dolist (n '("20September2026.tex" "26September2026.tex" "1October2026.tex"))
+            (with-temp-file (expand-file-name n dir) (insert "")))
+          (let ((hits (list-manager-list-extract-files-in-range
+                       (list-manager--list-extract-encode 2026 9 25)
+                       (list-manager--list-extract-encode 2026 10 2)
+                       dir)))
+            (should (equal (mapcar #'file-name-nondirectory hits)
+                           '("1October2026.tex" "26September2026.tex"))))
+          (cl-letf (((symbol-function 'list-manager--list-extract-today-midnight)
+                     (lambda () (list-manager--list-extract-encode 2026 10 2))))
+            (should (= (length (list-manager-list-extract-files-last-days 7 dir)) 2))
+            (should (= (length (list-manager-list-extract-files-last-days 2 dir)) 1))))
+      (delete-directory dir t))))
+
+;;;; Org output
+
+(ert-deftest list-manager-test-list-extract-org-output-parses ()
+  "The org subtree written out is readable by Org's own API."
+  (skip-unless (require 'org nil t))
+  (let* ((files (list (list-manager-test--list-extract-sep) (list-manager-test--list-extract-oct)))
+         (list-manager-list-extract-environments '("itemize" "enumerate"))
+         (list-manager-list-extract-group-by-day t)
+         (tmp (make-temp-file "list-manager-list-extract-org-" nil ".org")))
+    (unwind-protect
+        (progn
+          (list-manager-list-extract-to-org files tmp "Consolidated items")
+          (with-current-buffer (find-file-noselect tmp)
+            (org-mode)
+            (let ((tops (org-map-entries
+                         (lambda () (nth 4 (org-heading-components))) "LEVEL=1"))
+                  (days (org-map-entries
+                         (lambda () (org-entry-get (point) "DATE")) "LEVEL=2")))
+              (should (= (length tops) 1))
+              (should (= (length days) 2))
+              (should (member "2026-09-14" days)))
+            (goto-char (point-min))
+            (should (search-forward "- Finish the budget." nil t))
+            (set-buffer-modified-p nil)
+            (kill-buffer)))
+      (when (file-exists-p tmp) (delete-file tmp)))))
+
+;;; ============================================================================
+;;; Merged Package Tests: Obsolete Names
+;;; ============================================================================
+
+(defconst list-manager-test--obsolete-functions
+  '((org-lists-compare-read-file . list-manager-compare-read-file)
+    (org-lists-compare-get-list . list-manager-compare-get-list)
+    (org-lists-compare-show-diff . list-manager-compare-show-diff)
+    (org-lists-compare . list-manager-compare-lists)
+    (org-sort-checklist-parse-code . list-manager-sort-checklist-parse-code)
+    (org-sort-checklist-key-less-p . list-manager-sort-checklist-key-less-p)
+    (org-sort-checklist . list-manager-sort-checklist)
+    (align-latex-items . list-manager-align-latex-items)
+    (align-latex-items-in-environment . list-manager-align-latex-items-in-environment)
+    (align-latex-items-with-indent . list-manager-align-latex-items-with-indent)
+    (insert-checked-after-item . list-manager-insert-checked-after-item)
+    (insert-checked-after-item-and-advance . list-manager-insert-checked-after-item-and-advance)
+    (list-extract-read-files . list-manager-list-extract-read-files)
+    (list-extract-files-in-range . list-manager-list-extract-files-in-range)
+    (list-extract-files-last-days . list-manager-list-extract-files-last-days)
+    (list-extract-result-mode . list-manager-list-extract-result-mode)
+    (list-extract-copy-list . list-manager-list-extract-copy-list)
+    (list-extract-save-results . list-manager-list-extract-save-results)
+    (list-extract . list-manager-list-extract)
+    (list-extract-last-days . list-manager-list-extract-last-days)
+    (list-extract-range . list-manager-list-extract-range)
+    (list-extract-to-org . list-manager-list-extract-to-org)
+    (list-extract-results-to-org . list-manager-list-extract-results-to-org)
+    (list-extract-again-files . list-manager-list-extract-again-files))
+  "Old function names of the merged packages and their new names.")
+
+(defconst list-manager-test--obsolete-variables
+  '((org-sort-checklist-done-first . list-manager-sort-checklist-done-first)
+    (align-latex-items-indent . list-manager-align-latex-items-indent)
+    (list-extract-default-directory . list-manager-list-extract-default-directory)
+    (list-extract-root-directory . list-manager-list-extract-root-directory)
+    (list-extract-default-days . list-manager-list-extract-default-days)
+    (list-extract-file-glob . list-manager-list-extract-file-glob)
+    (list-extract-date-regexp . list-manager-list-extract-date-regexp)
+    (list-extract-date-named-regexp . list-manager-list-extract-date-named-regexp)
+    (list-extract-environments . list-manager-list-extract-environments)
+    (list-extract-todo-only . list-manager-list-extract-todo-only)
+    (list-extract-dedup . list-manager-list-extract-dedup)
+    (list-extract-group-by-day . list-manager-list-extract-group-by-day)
+    (list-extract-output-environment . list-manager-list-extract-output-environment)
+    (list-extract-output-label . list-manager-list-extract-output-label)
+    (list-extract-result-buffer . list-manager-list-extract-result-buffer)
+    (list-extract-result-major-mode . list-manager-list-extract-result-major-mode)
+    (list-extract-org-file . list-manager-list-extract-org-file)
+    (list-extract-sort-files . list-manager-list-extract-sort-files))
+  "Old option names of the merged packages and their new names.")
+
+(ert-deftest list-manager-test-obsolete-function-names ()
+  "Every old function name runs the new function and is marked obsolete."
+  (pcase-dolist (`(,old . ,new) list-manager-test--obsolete-functions)
+    (should (fboundp new))
+    (should (eq (indirect-function old) (indirect-function new)))
+    (should (get old 'byte-obsolete-info))))
+
+(ert-deftest list-manager-test-obsolete-commands-stay-commands ()
+  "An old name is a command exactly when the new name is one."
+  (pcase-dolist (`(,old . ,new) list-manager-test--obsolete-functions)
+    (should (eq (not (commandp old)) (not (commandp new))))))
+
+(ert-deftest list-manager-test-obsolete-variable-names ()
+  "Every old option name is an obsolete alias of the new option."
+  (pcase-dolist (`(,old . ,new) list-manager-test--obsolete-variables)
+    (should (custom-variable-p new))
+    (should (eq (indirect-variable old) new))
+    (should (get old 'byte-obsolete-variable))))
+
+(ert-deftest list-manager-test-obsolete-variable-shares-value ()
+  "Binding an old option name changes what the new code sees."
+  (with-no-warnings
+    (let ((align-latex-items-indent 6))
+      (should (= 6 list-manager-align-latex-items-indent))
+      (should (string= "      \\item a"
+                       (with-temp-buffer
+                         (insert "\\item a")
+                         (list-manager-align-latex-items
+                          (point-min) (point-max))
+                         (buffer-string)))))))
+
+(ert-deftest list-manager-test-merged-commands-have-keys ()
+  "The main commands of the merged packages are in the prefix keymap."
+  (dolist (command '(list-manager-compare-lists
+                     list-manager-sort-checklist
+                     list-manager-align-latex-items
+                     list-manager-align-latex-items-in-environment
+                     list-manager-insert-checked-after-item
+                     list-manager-insert-checked-after-item-and-advance
+                     list-manager-list-extract
+                     list-manager-list-extract-last-days
+                     list-manager-list-extract-range
+                     list-manager-list-extract-to-org))
+    (should (rassq command list-manager--key-bindings))
+    (should (where-is-internal command list-manager-map))))
+
+;;; ============================================================================
 ;;; Provide
 ;;; ============================================================================
 
