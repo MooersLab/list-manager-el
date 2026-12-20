@@ -555,6 +555,12 @@ Developed with the help of Claude 3.5 Sonnet."
           (insert "."))
         (forward-line)))))
 
+(defconst list-manager--not-carried-todo-keywords
+  '("DONE" "CANCELLED" "CANCELED" "SOMEDAY")
+  "TODO keywords that `list-manager-carry-forward-todos' leaves in place.
+A headline with one of these keywords is not copied to Next Week
+and is not marked DONE.")
+
 (defun list-manager--open-todo-lines (subtree-end)
   "Return the open TODO headline lines from point to SUBTREE-END.
 Each line is indented by three spaces and keeps its newline."
@@ -563,7 +569,8 @@ Each line is indented by three spaces and keeps its newline."
       (while (re-search-forward org-todo-regexp subtree-end t)
         (let ((todo-state (match-string 1)))
           (when (and todo-state
-                     (not (member todo-state '("DONE" "CANCELLED" "SOMEDAY"))))
+                     (not (member todo-state
+                                  list-manager--not-carried-todo-keywords)))
             (push (concat "   "
                           (buffer-substring-no-properties
                            (line-beginning-position)
@@ -590,7 +597,9 @@ Each line is indented by three more spaces and ends in a newline."
 ;; long time, and org-agenda gives less control over where they land.
 (defun list-manager-carry-forward-todos ()
   "Carry forward undone TODOs and unchecked items to Next Week.
-The category structure of the current subtree is preserved."
+The category structure of the current subtree is preserved.
+Headlines marked DONE, CANCELLED, CANCELED, or SOMEDAY stay as
+they are and are not carried forward."
   (interactive)
   (save-excursion
     (let* ((week-start (point))
@@ -639,14 +648,15 @@ The category structure of the current subtree is preserved."
             (dolist (line lines)
               (insert line)))))
 
-      ;; Mark the original TODO headlines as done.
+      ;; Mark the carried TODO headlines as done.
       (goto-char week-start)
       (org-map-entries
        (lambda ()
          (when (org-entry-is-todo-p)
            (let ((todo-state (org-get-todo-state)))
              (when (and todo-state
-                        (not (member todo-state '("DONE" "CANCELED"))))
+                        (not (member todo-state
+                                     list-manager--not-carried-todo-keywords)))
                (org-todo "DONE")))))
        t 'tree)
 
