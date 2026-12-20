@@ -13,7 +13,7 @@ authors:
     affiliation: >-
       Department of Biochemistry and Physiology, University of Oklahoma
       Health Sciences Center
-version: "1.1.1"
+version: "1.1.2"
 date-released: "2026-12-20"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/MooersLab/list-manager-el"
@@ -32,6 +32,6 @@ preferred-citation:
     - family-names: Mooers
       given-names: Blaine
       email: blaine-mooers@ou.edu
-  version: "1.1.1"
+  version: "1.1.2"
   year: 2026
   url: "https://github.com/MooersLab/list-manager-el"

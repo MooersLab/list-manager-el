@@ -1,4 +1,4 @@
-![Version](https://img.shields.io/static/v1?label=list-manager&message=1.1.1&color=brightcolor)
+![Version](https://img.shields.io/static/v1?label=list-manager&message=1.1.2&color=brightcolor)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Emacs](https://img.shields.io/badge/Emacs-26.1+-purple.svg)](https://www.gnu.org/software/emacs/)
 
@@ -176,6 +176,9 @@ After `C-c x i`:
 \end{itemize}
 ```
 
+In the buffer, the command wraps the environment in `#+BEGIN_EXPORT latex`
+and `#+END_EXPORT` lines so that org exports it unchanged.
+
 ### Example: restore LaTeX that 750words flattened
 
 Before:
@@ -346,7 +349,7 @@ C-h i m list-manager RET
 
 ## Running tests
 
-List Manager includes an ERT suite of 149 tests that covers every public
+List Manager includes an ERT suite of 160 tests that covers every public
 command, several bidirectional round trips, edge cases, and two
 performance checks.
 
@@ -372,7 +375,7 @@ M-x ert RET t RET
 The expected result is:
 
 ```
-Ran 149 tests, 149 results as expected, 0 unexpected
+Ran 160 tests, 160 results as expected, 0 unexpected
 ```
 
 The test suite has its own Info manual, which `make info` also builds.
@@ -421,6 +424,7 @@ needs a graphical Emacs, `xvfb-run`, and ImageMagick.
 
 | Version | Changes                                                                                                                                            | Date         |
 |:--------|:---------------------------------------------------------------------------------------------------------------------------------------------------|:-------------|
+| 1.1.2   | Fixed eight bugs and added 11 regression tests, for 160 tests in total. `list-manager-carry-forward-todos` keeps the bullet when it checks a box and leaves `SOMEDAY`, `CANCELLED`, and `CANCELED` headlines in place. The 750words recovery commands match keywords case-sensitively. The dash and numbered list conversions no longer add blank lines, change a percent sign, change letter case, or reach past the region. The two checkbox conversions keep the narrowing. Corrected the repository links. | 2026 December 20 |
 | 1.1.1   | Refactored `list-manager.el` for readability with no change in behavior. Grouped the commands by task, extracted shared helpers, and removed dead comments. Added four demo GIFs and a CC BY 4.0 license for the images. This entry also records the removal of four clashing global key bindings on 2026 November 29. | 2026 December 20 |
 | 1.1.0 | Added `list-manager-lines-to-first-order-todos` through `list-manager-lines-to-fourth-order-todos` and `list-manager-lines-to-org-checklist`, with 19 new tests.                    | 2026 November 8 |
 | 1.0.0   | First public release. Fixed broken commands, unified the `list-manager-` prefix, expanded the suite to 130 tests, and added the GitHub scaffolding. | 2026 July 22 |
