@@ -344,19 +344,15 @@ Example output:
   "Convert a dash/hyphen bullet list to org checkboxes.
 Operates on the region from START to END."
   (interactive "r")
-  (save-excursion
-    (narrow-to-region start end)
-    (list-manager--replace-all "^\\s-*-\\s-+" "- [ ] " t)
-    (widen)))
+  (list-manager--in-region start end
+    (list-manager--replace-all "^\\s-*-\\s-+" "- [ ] " t)))
 
 (defun list-manager-org-convert-checkboxes-in-region-to-list (start end)
   "Convert org checkboxes to a regular dash/hyphen bullet list.
 Operates on the region from START to END."
   (interactive "r")
-  (save-excursion
-    (narrow-to-region start end)
-    (list-manager--replace-all "^\\(\\s-*\\)- \\[[xX ]\\]\\s-+" "\\1- " t)
-    (widen)))
+  (list-manager--in-region start end
+    (list-manager--replace-all "^\\(\\s-*\\)- \\[[xX ]\\]\\s-+" "\\1- " t)))
 
 (defun list-manager--line-to-checklist-item (line)
   "Return LINE as an org checklist item that ends in a newline.
