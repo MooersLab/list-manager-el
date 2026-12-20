@@ -1944,6 +1944,80 @@ My todo list mentions TODO in prose.
     (should (equal (buffer-string) "- a\n- b\n"))))
 
 ;;; ============================================================================
+;;; Unit Tests: Delete Redundant Items
+;;; ============================================================================
+
+(ert-deftest list-manager-test-delete-redundant-simple-lines ()
+  "Repeated plain lines are deleted and blank lines are kept."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "apple\nbanana\napple\n\ncherry\nbanana\n"
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result "apple\nbanana\n\ncherry\n"))))
+
+(ert-deftest list-manager-test-delete-redundant-bullets ()
+  "The bullets -, +, and *, and numbered markers are ignored in the comparison."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "- a\n+ a\n  * a\n- b\n1. b\n2) c\n"
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result "- a\n- b\n2) c\n"))))
+
+(ert-deftest list-manager-test-delete-redundant-checklist ()
+  "The checkbox state is ignored and the first occurrence is kept."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "- [ ] milk\n- [X] milk\n- [-] eggs\n+ [ ] eggs"
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result "- [ ] milk\n- [-] eggs\n"))))
+
+(ert-deftest list-manager-test-delete-redundant-todo-headlines ()
+  "Stars, keywords, priority cookies, and tags are ignored in the comparison."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "* TODO Write\n** DONE Write :tag:\n* TODO [#A] Read\n* WAITING Read\n* Read\n"
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result "* TODO Write\n* TODO [#A] Read\n"))))
+
+(ert-deftest list-manager-test-delete-redundant-keeps-items-without-text ()
+  "Headlines and bullets that carry no text are never deleted."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "* TODO\n* TODO\n- \n- \n"
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result "* TODO\n* TODO\n- \n- \n"))))
+
+(ert-deftest list-manager-test-delete-redundant-case ()
+  "The comparison is case-sensitive unless IGNORE-CASE is non-nil."
+  (should (string= (list-manager-test-with-temp-buffer "Apple\napple\n"
+                     (list-manager-delete-redundant-items-in-region
+                      (point-min) (point-max)))
+                   "Apple\napple\n"))
+  (should (string= (list-manager-test-with-temp-buffer "Apple\napple\n"
+                     (list-manager-delete-redundant-items-in-region
+                      (point-min) (point-max) t))
+                   "Apple\n")))
+
+(ert-deftest list-manager-test-delete-redundant-stays-in-region ()
+  "Lines outside the region are neither deleted nor used in the comparison."
+  (with-temp-buffer
+    (insert "- a\n- a\n- b\n- a\n- b\n")
+    (goto-char (point-min))
+    (forward-line 1)
+    (let ((beg (point)))
+      (forward-line 3)
+      (should (= 1 (list-manager-delete-redundant-items-in-region beg (point)))))
+    (should (string= (buffer-string) "- a\n- a\n- b\n- b\n"))))
+
+(ert-deftest list-manager-test-delete-redundant-returns-count ()
+  "The command returns the number of deleted items."
+  (with-temp-buffer
+    (insert "a\na\na\nb")
+    (should (= 2 (list-manager-delete-redundant-items-in-region
+                  (point-min) (point-max))))
+    (should (string= (buffer-string) "a\nb"))))
+
+;;; ============================================================================
 ;;; Provide
 ;;; ============================================================================
 

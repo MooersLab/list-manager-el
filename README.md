@@ -1,4 +1,4 @@
-![Version](https://img.shields.io/static/v1?label=list-manager&message=1.1.2&color=brightcolor)
+![Version](https://img.shields.io/static/v1?label=list-manager&message=1.2.0&color=brightcolor)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Emacs](https://img.shields.io/badge/Emacs-26.1+-purple.svg)](https://www.gnu.org/software/emacs/)
 
@@ -291,6 +291,7 @@ Every command is bound under the `C-c x` prefix through the
 |:----------|:-------------------------------------------------|
 | `C-c x s` | `list-manager-split-line-by-sentences`           |
 | `C-c x b` | `list-manager-remove-blank-lines-in-region`      |
+| `C-c x =` | `list-manager-delete-redundant-items-in-region`  |
 | `C-c x w` | `list-manager-unwrap-to-one-sentence-per-line`   |
 | `C-c x P` | `list-manager-org-list-package-functions`        |
 
@@ -349,7 +350,7 @@ C-h i m list-manager RET
 
 ## Running tests
 
-List Manager includes an ERT suite of 164 tests that covers every public
+List Manager includes an ERT suite of 172 tests that covers every public
 command, several bidirectional round trips, edge cases, and two
 performance checks.
 
@@ -375,7 +376,7 @@ M-x ert RET t RET
 The expected result is:
 
 ```
-Ran 164 tests, 164 results as expected, 0 unexpected
+Ran 172 tests, 172 results as expected, 0 unexpected
 ```
 
 The test suite has its own Info manual, which `make info` also builds.
@@ -424,6 +425,7 @@ needs a graphical Emacs, `xvfb-run`, and ImageMagick.
 
 | Version | Changes                                                                                                                                            | Date         |
 |:--------|:---------------------------------------------------------------------------------------------------------------------------------------------------|:-------------|
+| 1.2.0   | Added `list-manager-delete-redundant-items-in-region`, bound to `C-c x =`, with 8 new tests, for 172 tests in total. The command deletes the repeated items in a list of plain lines, a dash list with the bullets `-`, `+`, or `*`, a numbered list, a checklist, or a list of TODO headlines. It compares the item text without the list markup, keeps the first occurrence, and ignores letter case with a prefix argument. | 2026 December 20 |
 | 1.1.2   | Fixed ten bugs and added 15 regression tests, for 164 tests in total. `list-manager-carry-forward-todos` copies the unfinished lines unchanged and in order, so carried TODO lines stay headlines. It puts them on their own lines under existing Next Week headings, keeps the bullet when it checks a box, and leaves `SOMEDAY`, `CANCELLED`, and `CANCELED` headlines in place. The 750words recovery commands match keywords case-sensitively. The dash and numbered list conversions no longer add blank lines, change a percent sign, change letter case, or reach past the region. The two checkbox conversions keep the narrowing. Corrected the repository links. | 2026 December 20 |
 | 1.1.1   | Refactored `list-manager.el` for readability with no change in behavior. Grouped the commands by task, extracted shared helpers, and removed dead comments. Added four demo GIFs and a CC BY 4.0 license for the images. This entry also records the removal of four clashing global key bindings on 2026 November 29. | 2026 December 20 |
 | 1.1.0 | Added `list-manager-lines-to-first-order-todos` through `list-manager-lines-to-fourth-order-todos` and `list-manager-lines-to-org-checklist`, with 19 new tests.                    | 2026 November 8 |

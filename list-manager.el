@@ -4,7 +4,7 @@
 
 ;; Author: Blaine Mooers <blaine-mooers@ou.edu>
 ;; Maintainer: Blaine Mooers <blaine-mooers@ou.edu>
-;; Version: 1.1.2
+;; Version: 1.2.0
 ;; Package-Requires: ((emacs "26.1"))
 ;; Keywords: convenience, tools, tex, wp
 ;; URL: https://github.com/MooersLab/list-manager-el
@@ -1276,6 +1276,81 @@ Blank lines include empty lines and lines containing only whitespace."
   (interactive "r")
   (flush-lines "^[[:space:]]*$" beg end))
 
+(defun list-manager--item-key (line &optional ignore-case)
+  "Return the text of the list item on LINE without its list markup.
+The markup removed is the indentation, a list marker (-, +, an
+indented *, or a number followed by a period or a closing
+parenthesis), a checkbox ([ ], [X], or [-]), headline stars, a
+TODO keyword, a priority cookie, and trailing headline tags.  The
+TODO keywords are those of the package and of the current org
+buffer.  With IGNORE-CASE non-nil, return the text in lower case."
+  (let ((case-fold-search nil)
+        (keywords (append list-manager--open-todo-keywords
+                          list-manager--closed-todo-keywords
+                          (bound-and-true-p org-todo-keywords-1)))
+        (key line))
+    (cond
+     ;; Org headline: stars at column 0.
+     ((string-match "\\`\\*+[ \t]+" key)
+      (setq key (substring key (match-end 0)))
+      (when (string-match (concat "\\`" (regexp-opt keywords)
+                                  "\\(?:[ \t]+\\|\\'\\)")
+                          key)
+        (setq key (substring key (match-end 0))))
+      (when (string-match "\\`\\[#[A-Z0-9]\\][ \t]*" key)
+        (setq key (substring key (match-end 0))))
+      (when (string-match "[ \t]+:[[:alnum:]_@#%:]+:[ \t]*\\'" key)
+        (setq key (substring key 0 (match-beginning 0)))))
+     ;; Plain list marker with an optional checkbox.
+     ((string-match "\\`[ \t]*\\(?:[-+*]\\|[0-9]+[.)]\\)[ \t]+" key)
+      (setq key (substring key (match-end 0)))
+      (when (string-match "\\`\\[[ xX-]\\]\\(?:[ \t]+\\|\\'\\)" key)
+        (setq key (substring key (match-end 0))))))
+    (setq key (string-trim key))
+    (if ignore-case (downcase key) key)))
+
+(defun list-manager-delete-redundant-items-in-region (beg end &optional ignore-case)
+  "Delete the redundant list items in the region between BEG and END.
+The list can be a simple list of lines, a dash list that uses any
+of the bullets -, +, or *, a numbered list, a checklist, or a
+list of TODO headlines.  Two items are redundant when their text
+is identical after the list markup is removed, so \"- [ ] buy
+milk\" and \"+ [X] buy milk\" count as the same item.  The first
+occurrence is kept and the later ones are deleted.  Blank lines
+and items without text are left in place.
+
+With a prefix argument, IGNORE-CASE is non-nil and the comparison
+ignores letter case.
+
+Each line is treated as one item.  A region that ends at the
+start of a line does not touch that line.  Return the number of
+items deleted."
+  (interactive "*r\nP")
+  (let ((seen (make-hash-table :test #'equal))
+        (end-marker (copy-marker end))
+        (count 0))
+    (save-excursion
+      (goto-char beg)
+      (beginning-of-line)
+      (while (< (point) end-marker)
+        (let ((key (list-manager--item-key
+                    (buffer-substring-no-properties
+                     (line-beginning-position) (line-end-position))
+                    ignore-case)))
+          (cond
+           ((string-empty-p key)
+            (forward-line 1))
+           ((gethash key seen)
+            (delete-region (line-beginning-position)
+                           (min (point-max) (1+ (line-end-position))))
+            (setq count (1+ count)))
+           (t
+            (puthash key t seen)
+            (forward-line 1))))))
+    (set-marker end-marker nil)
+    (message "Deleted %d redundant item(s)" count)
+    count))
+
 
 ;;;; Key bindings
 
@@ -1333,6 +1408,7 @@ Blank lines include empty lines and lines containing only whitespace."
     ;; Text manipulation
     (define-key map (kbd "s") #'list-manager-split-line-by-sentences)
     (define-key map (kbd "b") #'list-manager-remove-blank-lines-in-region)
+    (define-key map (kbd "=") #'list-manager-delete-redundant-items-in-region)
     (define-key map (kbd "w") #'list-manager-unwrap-to-one-sentence-per-line)
     map)
   "Keymap for List Manager commands.

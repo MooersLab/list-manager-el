@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for List Manager (version 1.1.2).
+This manual is for List Manager (version 1.2.0).
 
 Copyright @copyright{} 2026 Blaine Mooers.
 
@@ -27,7 +27,7 @@ with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.
 @titlepage
 @title List Manager
 @subtitle A comprehensive list management package for Emacs
-@subtitle Version 1.1.2
+@subtitle Version 1.2.0
 @author Blaine Mooers
 @page
 @vskip 0pt plus 1filll
@@ -822,6 +822,40 @@ Remove all blank lines in the region.  Blank lines include empty lines
 and lines containing only whitespace.
 @end deffn
 
+@section Deleting Redundant Items
+
+@cindex redundant items
+@cindex duplicate items
+@deffn Command list-manager-delete-redundant-items-in-region beg end &optional ignore-case
+@findex list-manager-delete-redundant-items-in-region
+Delete the redundant list items in the region.  The list can be a simple
+list of lines, a dash list that uses any of the bullets @samp{-},
+@samp{+}, or @samp{*}, a numbered list, a checklist, or a list of
+@code{TODO} headlines.  Two items are redundant when their text is
+identical after the list markup is removed.  The markup is the
+indentation, the list marker, the checkbox, the headline stars, the
+@code{TODO} keyword, the priority cookie, and the tags.  The first
+occurrence is kept and the later ones are deleted.  Blank lines and
+items without text are left in place.  Each line is treated as one
+item.
+
+With a prefix argument, the comparison ignores letter case.
+
+@example
+- [ ] buy milk
++ [X] buy milk
+- [ ] buy eggs
+@end example
+
+@noindent
+becomes
+
+@example
+- [ ] buy milk
+- [ ] buy eggs
+@end example
+@end deffn
+
 @section Adding Periods to List Items
 
 @deffn Command list-manager-org-or-latex-add-periods-to-list
@@ -1019,6 +1053,9 @@ List Manager uses the prefix @kbd{C-c x} for all its key bindings.
 @item C-c x b
 @code{list-manager-remove-blank-lines-in-region}
 
+@item C-c x =
+@code{list-manager-delete-redundant-items-in-region}
+
 @item C-c x w
 @code{list-manager-unwrap-to-one-sentence-per-line}
 @end table
@@ -1194,6 +1231,9 @@ Join wrapped lines, then split by sentence.
 
 @item list-manager-remove-blank-lines-in-region
 Remove blank lines from region.
+
+@item list-manager-delete-redundant-items-in-region
+Delete redundant list items from region.
 
 @item list-manager-org-or-latex-add-periods-to-list
 Add missing periods to list items.

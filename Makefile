@@ -23,7 +23,7 @@ TEXI2PDF ?= texi2pdf
 
 # Package information
 PACKAGE = list-manager
-VERSION = 1.1.2
+VERSION = 1.2.0
 
 # Source files
 EL_FILES = list-manager.el

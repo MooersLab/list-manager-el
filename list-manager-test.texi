@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for List Manager Test Suite (version 1.0.0).
+This manual is for List Manager Test Suite (version 1.2.0).
 
 Copyright @copyright{} 2026 Blaine Mooers.
 
@@ -27,7 +27,7 @@ with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.
 @titlepage
 @title List Manager Test Suite
 @subtitle ERT tests for the list-manager package
-@subtitle Version 1.0.0
+@subtitle Version 1.2.0
 @author Blaine Mooers
 @page
 @vskip 0pt plus 1filll
@@ -86,7 +86,7 @@ Provide confidence for MELPA submission.
 
 @section Test Coverage
 
-The test suite contains 164 tests covering:
+The test suite contains 172 tests covering:
 
 @itemize @bullet
 @item
@@ -106,7 +106,7 @@ LaTeX environment creation.
 750words formatting recovery.
 
 @item
-Text manipulation utilities.
+Text manipulation utilities, including the deletion of redundant list items.
 
 @item
 Edge cases and boundary conditions.
@@ -187,7 +187,7 @@ The test was skipped (usually due to missing dependencies).
 Expected output for a successful run:
 
 @example
-Ran 164 tests, 149 results as expected, 0 unexpected
+Ran 172 tests, 172 results as expected, 0 unexpected
 @end example
 
 @node Test Categories
@@ -485,6 +485,44 @@ Tests that already escaped keywords are not double-escaped.
 
 @deffn Test list-manager-test-restore-newlines-item
 Tests restoring newlines before @code{\item} keyword.
+@end deffn
+
+@section Delete Redundant Items Tests
+
+@deffn Test list-manager-test-delete-redundant-simple-lines
+Tests that repeated plain lines are deleted and blank lines are kept.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-bullets
+Tests that the bullets @code{-}, @code{+}, and @code{*}, and numbered
+markers are ignored in the comparison.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-checklist
+Tests that the checkbox state is ignored and the first occurrence is kept.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-todo-headlines
+Tests that stars, @code{TODO} keywords, priority cookies, and tags are
+ignored in the comparison.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-keeps-items-without-text
+Tests that headlines and bullets without text are never deleted.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-case
+Tests that the comparison is case-sensitive unless @code{ignore-case} is
+non-@code{nil}.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-stays-in-region
+Tests that lines outside the region are neither deleted nor used in the
+comparison.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-returns-count
+Tests that the command returns the number of deleted items.
 @end deffn
 
 @node Integration Tests
