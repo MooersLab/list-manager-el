@@ -45,7 +45,7 @@ List Manager is not yet on MELPA. Install it manually for now.
 Clone the repository:
 
 ```bash
-git clone https://github.com/MooersLab/list-manager.git
+git clone https://github.com/MooersLab/list-manager-el.git
 ```
 
 Then add the following to your init file:

@@ -6,7 +6,7 @@ following guidelines help keep the process smooth for everyone.
 ## Reporting bugs
 
 If you find a bug, please open an issue using the
-[bug report template](https://github.com/MooersLab/list-manager/issues/new?template=bug_report.md).
+[bug report template](https://github.com/MooersLab/list-manager-el/issues/new?template=bug_report.md).
 
 Include:
 
@@ -18,7 +18,7 @@ Include:
 ## Suggesting features
 
 Feature ideas are welcome. Please open an issue using the
-[feature request template](https://github.com/MooersLab/list-manager/issues/new?template=feature_request.md).
+[feature request template](https://github.com/MooersLab/list-manager-el/issues/new?template=feature_request.md).
 
 Describe the problem you want to solve, your proposed solution, and any
 alternatives you considered.

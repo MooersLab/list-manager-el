@@ -7,7 +7,7 @@
 ;; Version: 1.1.1
 ;; Package-Requires: ((emacs "26.1"))
 ;; Keywords: convenience, tools, tex, wp
-;; URL: https://github.com/MooersLab/list-manager
+;; URL: https://github.com/MooersLab/list-manager-el
 
 ;; This file is not part of GNU Emacs.
 

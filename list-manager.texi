@@ -145,7 +145,7 @@ List Manager is not yet on MELPA.  To install manually, clone the
 repository and add it to your load path:
 
 @example
-git clone https://github.com/MooersLab/list-manager.git
+git clone https://github.com/MooersLab/list-manager-el.git
 @end example
 
 Then add to your init file:

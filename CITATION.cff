@@ -16,8 +16,8 @@ authors:
 version: "1.1.1"
 date-released: "2026-12-20"
 license: GPL-3.0-or-later
-repository-code: "https://github.com/MooersLab/list-manager"
-url: "https://github.com/MooersLab/list-manager"
+repository-code: "https://github.com/MooersLab/list-manager-el"
+url: "https://github.com/MooersLab/list-manager-el"
 keywords:
   - emacs
   - org-mode
@@ -34,4 +34,4 @@ preferred-citation:
       email: blaine-mooers@ou.edu
   version: "1.1.1"
   year: 2026
-  url: "https://github.com/MooersLab/list-manager"
+  url: "https://github.com/MooersLab/list-manager-el"
