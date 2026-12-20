@@ -220,8 +220,6 @@ The bullet formatting is styled for Beamer slideshows."
           (insert (format "- %s\n" func)))
       (insert "- No functions found in this package\n"))
 
-    ;; No need for org-list-indent-item-generic, as the list is already properly formatted
-
     ;; Return to the beginning of the buffer
     (goto-char (point-min))
 
@@ -1030,10 +1028,6 @@ Developed with the help of Claude 3.5 Sonnet."
                      (looking-at-p "^[ \t]*\\([-*]\\(?: \\[[ X-]\\]\\)?\\|[0-9]+[.)]\\|\\\\item\\(?: \\[[ X-]\\]\\)?\\)")))
           (insert "."))
         (forward-line)))))
-;; The global C-c p binding was removed on 2026-11-29 to avoid collisions
-;; with other packages. The command is available as C-c x p through
-;; `list-manager-map'.
-;; (global-set-key (kbd "C-c p") 'list-manager-org-or-latex-add-periods-to-list)
 
 
 ;;; carry-forward-todos
@@ -1140,10 +1134,6 @@ The category structure of the current subtree is preserved."
                                    t)
              (replace-match "\\1[X]" nil nil))))
        t 'tree)))))
-;; The global C-c f binding was removed on 2026-11-29. It collided with the
-;; C-c f prefix that latex-fold-subsections recommends. The command is
-;; available as C-c x f through `list-manager-map'.
-;; (global-set-key (kbd "C-c f") 'list-manager-carry-forward-todos)
 
 
 ;;; lines in region to list in org
@@ -1187,10 +1177,6 @@ The category structure of the current subtree is preserved."
     (delete-region start end)
     (goto-char start)
     (insert str)))
-;; The global C-c l binding was removed on 2026-11-29 to avoid collisions
-;; with other packages. The command is available as C-c x o through
-;; `list-manager-map'.
-;; (global-set-key (kbd "C-c l") 'list-manager-org-region-to-itemized-list)
 
 
 (defun list-manager-org-convert-unordered-to-ordered-list (start end)
@@ -1458,7 +1444,6 @@ Runs `list-manager-add-backslashes' followed by
 
 
 ;;; Split long lines into one line per sentence.
-;% The function is priceless when working with transripts from whisper-file.
 (defun list-manager-split-line-by-sentences (start end)
   "Move each sentence in the region to its own line.
 Common titles and abbreviations such as Dr. and Ph.D. are ignored
@@ -1552,11 +1537,6 @@ Bound to the `C-c x' prefix by default.")
   (interactive "r")
   (flush-lines "^[[:space:]]*$" beg end))
 
-;; The global C-c C-l binding was removed on 2026-11-29. It hid
-;; `org-insert-link' outside Org buffers and collided with other packages.
-;; Use M-x for this command, or C-c x b, which runs the equivalent
-;; `list-manager-remove-blank-lines-in-region'.
-;; (global-set-key (kbd "C-c C-l") #'list-manager/delete-blank-lines-in-region)
 
 
 ;; Make the keymap usable as a prefix command.  The autoloads file can then
