@@ -181,7 +181,7 @@ Returns the buffer contents after executing BODY."
 ;;; ============================================================================
 
 (ert-deftest list-manager-test-extract-unchecked-org-style ()
-  "Test extraction of unchecked org-mode style items."
+  "Test extraction of unchecked items in the org style."
   (with-temp-buffer
     (insert "- [ ] Unchecked item one
 - [X] Checked item
@@ -755,7 +755,7 @@ Line three"
 (ert-deftest list-manager-test-remove-blank-lines-whitespace-only ()
   "Test removing lines with only whitespace."
   (let ((result (list-manager-test-with-region "Line one
-   
+
 Line two"
                   (list-manager-remove-blank-lines-in-region (point-min) (point-max)))))
     (should (string= result "Line one\nLine two"))))
@@ -1433,8 +1433,8 @@ Regression: the first item must also receive a period."
 ;;; ============================================================================
 
 (ert-deftest list-manager-test-beginning-of-list-at-bob ()
-  "Regression: beginning-of-list lands on the first item when the
-list is the very first thing in the buffer (no overshoot)."
+  "Regression: beginning-of-list does not overshoot the first item.
+The list is the very first thing in the buffer."
   (with-temp-buffer
     (insert "- Item one
 - Item two
@@ -1473,7 +1473,7 @@ Task two")))
     (should (string-match-p "^- \\[ \\] Task two" result))))
 
 (ert-deftest list-manager-test-org-checklist-from-kill-ring ()
-  "Test converting the latest kill-ring entry to an org checklist."
+  "Test converting the latest kill ring entry to an org checklist."
   (kill-new "Buy milk
 Call mom")
   (list-manager-org-checklist-from-kill-ring)
@@ -2120,6 +2120,176 @@ My todo list mentions TODO in prose.
     (should (= 1 (list-manager-delete-redundant-items-in-region
                   (point-min) (point))))
     (should (string= (buffer-string) "\\item a\n  b\n  c\n"))))
+
+;;; ============================================================================
+;;; Unit Tests: Commands Without Earlier Coverage
+;;; ============================================================================
+
+(ert-deftest list-manager-test-org-region-to-itemized-list ()
+  "Each line of the region becomes a dash item."
+  (let ((result (list-manager-test-with-region "apple\nbanana\ncherry\n"
+                  (list-manager-org-region-to-itemized-list))))
+    (should (string= result "- apple\n- banana\n- cherry\n"))))
+
+(ert-deftest list-manager-test-org-list-package-functions ()
+  "The functions of a package are listed in their own org buffer."
+  (let ((buffer-name "*list-manager-carry-functions*"))
+    (unwind-protect
+        (save-window-excursion
+          (cl-letf (((symbol-function 'completing-read)
+                     (lambda (&rest _) "list-manager-carry")))
+            (list-manager-org-list-package-functions))
+          (with-current-buffer buffer-name
+            (should (derived-mode-p 'org-mode))
+            (should (string= (buffer-string)
+                             (concat "* Functions in package: "
+                                     "list-manager-carry\n\n"
+                                     "- list-manager-carry-forward-todos\n")))))
+      (when (get-buffer buffer-name)
+        (kill-buffer buffer-name)))))
+
+(ert-deftest list-manager-test-org-list-package-functions-none ()
+  "A package without functions gives a one-line notice."
+  (let ((buffer-name "*list-manager-no-such-prefix-functions*"))
+    (unwind-protect
+        (save-window-excursion
+          (cl-letf (((symbol-function 'completing-read)
+                     (lambda (&rest _) "list-manager-no-such-prefix")))
+            (list-manager-org-list-package-functions))
+          (with-current-buffer buffer-name
+            (should (string-match-p "^- No functions found in this package$"
+                                    (buffer-string)))))
+      (when (get-buffer buffer-name)
+        (kill-buffer buffer-name)))))
+
+(ert-deftest list-manager-test-delete-blank-lines-in-region ()
+  "Empty lines and whitespace-only lines are deleted."
+  (let ((result (list-manager-test-with-temp-buffer "a\n\n  \t\nb\n\nc\n"
+                  (list-manager-delete-blank-lines-in-region
+                   (point-min) (point-max)))))
+    (should (string= result "a\nb\nc\n"))))
+
+(ert-deftest list-manager-test-delete-blank-lines-stays-in-region ()
+  "Blank lines after the region are kept."
+  (with-temp-buffer
+    (insert "a\n\nb\n\nc\n")
+    (goto-char (point-min))
+    (forward-line 2)
+    (list-manager-delete-blank-lines-in-region (point-min) (point))
+    (should (string= (buffer-string) "a\nb\n\nc\n"))))
+
+(ert-deftest list-manager-test-delete-blank-lines-old-name ()
+  "The name with a slash still runs the command and is marked obsolete."
+  (should (eq (indirect-function 'list-manager/delete-blank-lines-in-region)
+              (indirect-function 'list-manager-delete-blank-lines-in-region)))
+  (should (get 'list-manager/delete-blank-lines-in-region
+               'byte-obsolete-info)))
+
+;;; ============================================================================
+;;; Unit Tests: Item Key Helpers
+;;; ============================================================================
+
+(ert-deftest list-manager-test-todo-keywords ()
+  "The combined keyword list holds the open and the closed keywords."
+  (should (equal list-manager--todo-keywords
+                 '("TODO" "WAITING" "NEXT" "SOMEDAY" "DONE" "CANCELLED"))))
+
+(ert-deftest list-manager-test-strip-prefix ()
+  "A matching prefix is removed and other text is returned unchanged."
+  (should (string= "milk" (list-manager--strip-prefix "\\`buy " "buy milk")))
+  (should (string= "sell milk"
+                   (list-manager--strip-prefix "\\`buy " "sell milk")))
+  (should (string= "" (list-manager--strip-prefix "\\`buy" "buy"))))
+
+(ert-deftest list-manager-test-latex-item-key ()
+  "A LaTeX item loses \\item and a checklist label but keeps a term."
+  (should (string= "buy milk" (list-manager--latex-item-key "\\item buy milk")))
+  (should (string= "buy milk"
+                   (list-manager--latex-item-key "  \\item [ ] buy milk")))
+  (should (string= "buy milk"
+                   (list-manager--latex-item-key "\\item[\\checked] buy milk")))
+  (should (string= "[Milk] from the farm"
+                   (list-manager--latex-item-key "\\item[Milk] from the farm")))
+  (should (string= "" (list-manager--latex-item-key "\\item")))
+  (should-not (list-manager--latex-item-key "\\itemsep 2pt"))
+  (should-not (list-manager--latex-item-key "- buy milk")))
+
+(ert-deftest list-manager-test-headline-key ()
+  "A headline loses its stars, keyword, priority cookie, and tags."
+  (should (string= "Write the report"
+                   (list-manager--headline-key
+                    "** TODO [#A] Write the report  :work:urgent:")))
+  (should (string= "Write the report"
+                   (list-manager--headline-key "* Write the report")))
+  (should (string= "" (list-manager--headline-key "* DONE")))
+  (should-not (list-manager--headline-key " * an indented star bullet"))
+  (should-not (list-manager--headline-key "Write the report")))
+
+(ert-deftest list-manager-test-headline-key-buffer-keywords ()
+  "The TODO keywords of the current org buffer are removed too."
+  (let ((org-todo-keywords-1 '("REVIEW")))
+    (should (string= "the draft"
+                     (list-manager--headline-key "* REVIEW the draft"))))
+  (let ((org-todo-keywords-1 nil))
+    (should (string= "REVIEW the draft"
+                     (list-manager--headline-key "* REVIEW the draft")))))
+
+(ert-deftest list-manager-test-plain-item-key ()
+  "A plain item loses its marker and its checkbox."
+  (should (string= "buy milk" (list-manager--plain-item-key "- buy milk")))
+  (should (string= "buy milk" (list-manager--plain-item-key "  + [X] buy milk")))
+  (should (string= "buy milk" (list-manager--plain-item-key " * [-] buy milk")))
+  (should (string= "buy milk" (list-manager--plain-item-key "3) buy milk")))
+  (should (string= "buy milk" (list-manager--plain-item-key "12. buy milk")))
+  (should-not (list-manager--plain-item-key "buy milk"))
+  (should-not (list-manager--plain-item-key "-buy milk")))
+
+(ert-deftest list-manager-test-item-key ()
+  "Every list notation gives the same key for the same text."
+  (dolist (line '("buy milk" "  buy milk  " "- buy milk" "+ [ ] buy milk"
+                  "1. buy milk" "* TODO buy milk" "** DONE buy milk :shop:"
+                  "\\item buy milk" "\\item[\\unchecked] buy milk"))
+    (should (string= "buy milk" (list-manager--item-key line))))
+  (should (string= "" (list-manager--item-key "\\begin{itemize}")))
+  (should (string= "" (list-manager--item-key "  \\end{enumerate}")))
+  (should (string= "Buy Milk" (list-manager--item-key "- Buy Milk")))
+  (should (string= "buy milk" (list-manager--item-key "- Buy Milk" t))))
+
+;;; ============================================================================
+;;; Unit Tests: Key Bindings
+;;; ============================================================================
+
+(ert-deftest list-manager-test-key-bindings-run-commands ()
+  "Every entry of the key table names an interactive command."
+  (pcase-dolist (`(,key . ,command) list-manager--key-bindings)
+    (should (stringp key))
+    (should (commandp command))))
+
+(ert-deftest list-manager-test-key-bindings-are-unique ()
+  "No key appears twice in the key table."
+  (let ((keys (mapcar #'car list-manager--key-bindings)))
+    (should (equal keys (delete-dups (copy-sequence keys))))))
+
+(ert-deftest list-manager-test-keymap-follows-key-table ()
+  "The keymap binds each key of the table to its command."
+  (pcase-dolist (`(,key . ,command) list-manager--key-bindings)
+    (should (eq command (lookup-key list-manager-map (kbd key))))))
+
+(ert-deftest list-manager-test-keymap-sample-bindings ()
+  "A sample of documented keys reaches the documented commands."
+  (should (eq (lookup-key list-manager-map (kbd "u"))
+              #'list-manager-extract-unchecked-items))
+  (should (eq (lookup-key list-manager-map (kbd "T 2"))
+              #'list-manager-lines-to-second-order-todos))
+  (should (eq (lookup-key list-manager-map (kbd "L ["))
+              #'list-manager-convert-latex-items-to-org-checklist))
+  (should (eq (lookup-key list-manager-map (kbd "="))
+              #'list-manager-delete-redundant-items-in-region)))
+
+(ert-deftest list-manager-test-prefix-key ()
+  "The keymap is a prefix command on the documented prefix key."
+  (should (eq (global-key-binding (kbd "C-c x")) 'list-manager-map))
+  (should (keymapp (symbol-function 'list-manager-map))))
 
 ;;; ============================================================================
 ;;; Provide
