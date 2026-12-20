@@ -1,4 +1,4 @@
-![Version](https://img.shields.io/static/v1?label=list-manager&message=1.3.0&color=brightcolor)
+![Version](https://img.shields.io/static/v1?label=list-manager&message=1.4.0&color=brightcolor)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Emacs](https://img.shields.io/badge/Emacs-27.1+-purple.svg)](https://www.gnu.org/software/emacs/)
 
@@ -36,6 +36,8 @@ manuscripts.
 - Mark the item on the current line as done by inserting `[\checked]`.
 - Consolidate the lists from a week of dated LaTeX files into one list,
   in a buffer or in an org file.
+- Move the current line, or the lines of the region, up or down to
+  reorder the items of a list.
 - Reach every command through the `C-c x` prefix keymap.
 
 ## Requirements
@@ -414,6 +416,18 @@ These two commands also keep the global keys of the former
 | `C-c x E r` | `list-manager-list-extract-range`     |
 | `C-c x E o` | `list-manager-list-extract-to-org`    |
 
+### Moving lines
+
+| Key            | Command                                 |
+|:---------------|:----------------------------------------|
+| `C-c x <up>`   | `list-manager-move-line-or-region-up`   |
+| `C-c x <down>` | `list-manager-move-line-or-region-down` |
+|                | `list-manager-move-line-up`             |
+|                | `list-manager-move-line-down`           |
+
+The first two commands also keep the global keys of the former
+`move-lines` package, `C-S-<up>` and `C-S-<down>`.
+
 One command also carries a direct global binding: `C-c C-x n` for numbering
 an unordered list.
 
@@ -432,7 +446,8 @@ before version 1.2.1. The old name still works but is obsolete.
 
 ## Merged packages
 
-Version 1.3.0 merged five smaller packages into List Manager. Every
+Version 1.3.0 merged five smaller packages into List Manager, and
+version 1.4.0 merged a sixth, `move-lines`. Every
 command and option now starts with `list-manager-`. The old names still
 work as obsolete aliases.
 
@@ -443,6 +458,7 @@ work as obsolete aliases.
 | `align-latex-items`  | `align-latex-items`         | `list-manager-align-latex-items`         |
 | `insert-checked`     | `insert-checked-after-item` | `list-manager-insert-checked-after-item` |
 | `list-extract`       | `list-extract`              | `list-manager-list-extract`              |
+| `move-lines` (1.4.0) | `move-line-or-region-up`    | `list-manager-move-line-or-region-up`    |
 
 The other names follow the same pattern. For example,
 `list-extract-last-days` is now `list-manager-list-extract-last-days`
@@ -495,7 +511,7 @@ C-h i m list-manager RET
 
 ## Running tests
 
-List Manager includes an ERT suite of 368 tests that covers every public
+List Manager includes an ERT suite of 381 tests that covers every public
 command, several bidirectional round trips, edge cases, and two
 performance checks.
 
@@ -521,7 +537,7 @@ M-x ert RET t RET
 The expected result is:
 
 ```
-Ran 368 tests, 368 results as expected, 0 unexpected
+Ran 381 tests, 381 results as expected, 0 unexpected
 ```
 
 The test suite has its own Info manual, which `make info` also builds.
@@ -579,6 +595,7 @@ give its name, as in `scripts/make-gifs.sh delete-redundant-items`.
 
 | Version | Changes                                                                                                                                            | Date         |
 |:--------|:---------------------------------------------------------------------------------------------------------------------------------------------------|:-------------|
+| 1.4.0   | Merged the package `move-lines` into `list-manager.el`. Its four commands are now `list-manager-move-line-up`, `list-manager-move-line-down`, `list-manager-move-line-or-region-up`, and `list-manager-move-line-or-region-down`, and the old names remain as obsolete aliases. The global keys `C-S-<up>` and `C-S-<down>` are kept, and `C-c x <up>` and `C-c x <down>` were added. The package had no tests, so 13 tests were written, for 381 tests in total. | 2026 December 20 |
 | 1.3.0   | Merged the packages `org-lists-compare`, `org-sort-checklist`, `align-latex-items`, `insert-checked`, and `list-extract` into `list-manager.el`, with their 162 tests, for 368 tests in total. Every command and option now starts with `list-manager-`, and the old names remain as obsolete aliases. Added keys for the new commands under `C-c x`. Fixed `list-manager-insert-checked-after-item` on dash items, which gave `-[\checked]  text` and now gives `- [\checked] text`. The package now requires Emacs 27.1. | 2026 December 20 |
 | 1.2.1   | Refactored the code behind `list-manager-delete-redundant-items-in-region` into one helper per list notation and moved the key bindings into one table, with no change in behavior. Renamed `list-manager/delete-blank-lines-in-region` to `list-manager-delete-blank-lines-in-region` and kept the old name as an obsolete alias. Added 18 tests, for 201 tests in total, which cover the three commands that had no test, the new helpers, and the key table. Added a demo GIF for `C-c x =`, an SPDX license identifier (GPL-3.0-or-later), and the list of related packages. `scripts/make-gifs.sh` can now record a single GIF. | 2026 December 20 |
 | 1.2.0   | Added `list-manager-delete-redundant-items-in-region`, bound to `C-c x =`, with 19 new tests, for 183 tests in total. The command deletes the repeated items in a list of plain lines, a dash list with the bullets `-`, `+`, or `*`, a numbered list, a checklist, or a list of TODO headlines. It also works on LaTeX `\item` lists from `itemize`, `enumerate`, and `description` environments and on LaTeX checklists, where an item runs up to the next `\item`, so wrapped items are handled as a whole. It compares the item text without the list markup, keeps the first occurrence, and ignores letter case with a prefix argument. | 2026 December 20 |

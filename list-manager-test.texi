@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for List Manager Test Suite (version 1.3.0).
+This manual is for List Manager Test Suite (version 1.4.0).
 
 Copyright @copyright{} 2026 Blaine Mooers.
 
@@ -27,7 +27,7 @@ with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.
 @titlepage
 @title List Manager Test Suite
 @subtitle ERT tests for the list-manager package
-@subtitle Version 1.3.0
+@subtitle Version 1.4.0
 @author Blaine Mooers
 @page
 @vskip 0pt plus 1filll
@@ -86,7 +86,7 @@ Provide confidence for MELPA submission.
 
 @section Test Coverage
 
-The test suite contains 368 tests covering:
+The test suite contains 381 tests covering:
 
 @itemize @bullet
 @item
@@ -187,7 +187,7 @@ The test was skipped (usually due to missing dependencies).
 Expected output for a successful run:
 
 @example
-Ran 368 tests, 368 results as expected, 0 unexpected
+Ran 381 tests, 381 results as expected, 0 unexpected
 @end example
 
 @node Test Categories
@@ -730,6 +730,17 @@ Tests that a value bound under an old option name reaches the new code.
 Tests that the main commands of the merged packages are in the prefix
 keymap.
 @end deffn
+
+@section Moving Lines Tests
+
+@cindex moving lines, tests
+The @code{move-lines} package, merged in version 1.4.0, had no tests.
+These 13 tests record its behavior.  Their names start with
+@code{list-manager-test-move-}.  They cover a line that moves up or
+down in the middle of a buffer, a last line without a newline, a round
+trip, a region of two lines that moves up or down and stays active, the
+fallback to the current line without a region, the keys, and the
+obsolete names.
 
 @node Integration Tests
 @chapter Integration Tests
