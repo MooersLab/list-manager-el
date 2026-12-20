@@ -1,0 +1,38 @@
+# Byte-compiled Emacs Lisp
+*.elc
+
+# Generated Info manuals
+*.info
+
+# Generated PDF documentation
+*.pdf
+
+# Texinfo build byproducts
+*.aux
+*.cp
+*.cps
+*.fn
+*.fns
+*.ky
+*.log
+*.pg
+*.toc
+*.tp
+*.vr
+*.vrs
+
+# Distribution archives
+list-manager-*.tar.gz
+list-manager-*/
+
+# Emacs backups and lock files
+*~
+\#*\#
+.\#*
+*.elc~
+
+# undo-tree history
+*.~undo-tree~
+
+# macOS
+.DS_Store
