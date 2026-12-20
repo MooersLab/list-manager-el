@@ -1,4 +1,4 @@
-![Version](https://img.shields.io/static/v1?label=list-manager&message=1.1.0&color=brightcolor)
+![Version](https://img.shields.io/static/v1?label=list-manager&message=1.1.1&color=brightcolor)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Emacs](https://img.shields.io/badge/Emacs-26.1+-purple.svg)](https://www.gnu.org/software/emacs/)
 
@@ -115,6 +115,8 @@ After `C-c x u`, a `*Unchecked Items*` buffer opens with:
 - [ ] Write report
 ```
 
+![Extracting the unchecked items of a checklist into their own buffer](images/extract-unchecked-items.gif)
+
 ### Example: lines to second-order TODO headlines
 
 Before:
@@ -137,6 +139,8 @@ Existing bullets, numbers, checkboxes, and headline stars are removed
 first. Checked boxes and `DONE` headlines become `DONE` headlines. Use
 `C-c x T 1`, `T 3`, or `T 4` for the other levels. Blank lines are kept.
 
+![Converting a mixed list to second-order TODO headlines](images/lines-to-todo-headlines.gif)
+
 ### Example: lines to a checklist with a chosen marker
 
 After `C-c x M` and answering `+` at the prompt, the same lines become:
@@ -149,6 +153,8 @@ After `C-c x M` and answering `+` at the prompt, the same lines become:
 
 Org reads a line that starts with `* ` at column 0 as a headline. With
 the `*` marker, unindented items therefore get one leading space.
+
+![Converting lines to a checklist with the plus marker](images/lines-to-org-checklist.gif)
 
 ### Example: dash list to a complete itemize environment
 
@@ -169,6 +175,27 @@ After `C-c x i`:
     \item Cherry
 \end{itemize}
 ```
+
+### Example: restore LaTeX that 750words flattened
+
+Before:
+
+```
+section{Data collection} begin{itemize} item Mount the crystal. item Collect 360 degrees of data. item Process the images. end{itemize}
+```
+
+After `C-c x R`:
+
+```latex
+\section{Data collection}
+\begin{itemize}
+\item Mount the crystal.
+\item Collect 360 degrees of data.
+\item Process the images.
+\end{itemize}
+```
+
+![Restoring the backslashes and newlines that 750words removed](images/restore-latex-formatting.gif)
 
 ## Commands and key bindings
 
@@ -360,8 +387,13 @@ list-manager/
 ├── list-manager.texi        # Texinfo manual for the package
 ├── list-manager-test.texi   # Texinfo manual for the test suite
 ├── Makefile                 # Build, test, and install automation
+├── images/                  # Demo GIFs for this README
+│   └── LICENSE              # CC BY 4.0 license for the images
+├── scripts/
+│   ├── demo.el              # Drives Emacs through the demos
+│   └── make-gifs.sh         # Records the demo GIFs
 ├── README.md                # This file
-├── LICENSE                  # GPL-3.0 license text
+├── LICENSE                  # GPL-3.0 license text for the code
 ├── CITATION.cff             # Citation metadata
 ├── CONTRIBUTING.md          # Contribution guidelines
 └── CODE_OF_CONDUCT.md       # Contributor Covenant v2.1
@@ -375,13 +407,21 @@ requests.
 
 ## License
 
-This project is licensed under the GNU General Public License v3.0. See
+The code is licensed under the GNU General Public License v3.0. See
 the [LICENSE](LICENSE) file for details.
+
+The images in the `images` folder are licensed under the Creative Commons
+Attribution 4.0 International License (CC BY 4.0). See
+[images/LICENSE](images/LICENSE) for details.
+
+To record the GIFs again after a change, run `scripts/make-gifs.sh`. It
+needs a graphical Emacs, `xvfb-run`, and ImageMagick.
 
 ## Update table
 
 | Version | Changes                                                                                                                                            | Date         |
 |:--------|:---------------------------------------------------------------------------------------------------------------------------------------------------|:-------------|
+| 1.1.1   | Refactored `list-manager.el` for readability with no change in behavior. Grouped the commands by task, extracted shared helpers, and removed dead comments. Added four demo GIFs and a CC BY 4.0 license for the images. This entry also records the removal of four clashing global key bindings on 2026 November 29. | 2026 December 20 |
 | 1.1.0 | Added `list-manager-lines-to-first-order-todos` through `list-manager-lines-to-fourth-order-todos` and `list-manager-lines-to-org-checklist`, with 19 new tests.                    | 2026 November 8 |
 | 1.0.0   | First public release. Fixed broken commands, unified the `list-manager-` prefix, expanded the suite to 130 tests, and added the GitHub scaffolding. | 2026 July 22 |
 
