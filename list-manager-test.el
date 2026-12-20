@@ -4112,6 +4112,138 @@ Carryover TBDs:
     (should (where-is-internal command list-manager-map))))
 
 ;;; ============================================================================
+;;; Merged Package Tests: Moving Lines
+;;; ============================================================================
+
+(defun list-manager-test--move (text line command &optional region-lines)
+  "Call COMMAND in a buffer of TEXT and return the new text.
+Point is at the start of LINE.  With REGION-LINES, the region covers that many lines from LINE on."
+  (with-temp-buffer
+    (insert text)
+    (goto-char (point-min))
+    (forward-line (1- line))
+    (let ((transient-mark-mode t))
+      (when region-lines
+        (set-mark (point))
+        (forward-line (1- region-lines))
+        (end-of-line)
+        (activate-mark))
+      (funcall command))
+    (buffer-string)))
+
+(ert-deftest list-manager-test-move-line-up ()
+  "A line in the middle of the buffer moves above the line before it."
+  (should (string= "b\na\nc\n"
+                   (list-manager-test--move "a\nb\nc\n" 2
+                                            #'list-manager-move-line-up))))
+
+(ert-deftest list-manager-test-move-line-up-follows-line ()
+  "Point stays on the line that moved up."
+  (with-temp-buffer
+    (insert "a\nb\nc\n")
+    (goto-char (point-min))
+    (forward-line 1)
+    (list-manager-move-line-up)
+    (should (= 1 (line-number-at-pos)))
+    (should (looking-at-p "b$"))))
+
+(ert-deftest list-manager-test-move-line-up-last-line-without-newline ()
+  "The last line moves up when the buffer does not end in a newline."
+  (should (string= "a\nc\nb\n"
+                   (list-manager-test--move "a\nb\nc" 3
+                                            #'list-manager-move-line-up))))
+
+(ert-deftest list-manager-test-move-line-down ()
+  "A line in the middle of the buffer moves below the line after it."
+  (should (string= "a\nc\nb\n"
+                   (list-manager-test--move "a\nb\nc\n" 2
+                                            #'list-manager-move-line-down))))
+
+(ert-deftest list-manager-test-move-line-down-follows-line ()
+  "Point stays on the line that moved down."
+  (with-temp-buffer
+    (insert "a\nb\nc\n")
+    (goto-char (point-min))
+    (forward-line 1)
+    (list-manager-move-line-down)
+    (should (= 3 (line-number-at-pos)))
+    (should (looking-at-p "b$"))))
+
+(ert-deftest list-manager-test-move-line-up-then-down-round-trip ()
+  "Moving a line up and then down restores the text."
+  (with-temp-buffer
+    (insert "- one\n- two\n- three\n")
+    (goto-char (point-min))
+    (forward-line 1)
+    (list-manager-move-line-up)
+    (list-manager-move-line-down)
+    (should (string= "- one\n- two\n- three\n" (buffer-string)))))
+
+(ert-deftest list-manager-test-move-region-up ()
+  "The lines of the region move above the line before them."
+  (should (string= "b\nc\na\nd\n"
+                   (list-manager-test--move
+                    "a\nb\nc\nd\n" 2
+                    #'list-manager-move-line-or-region-up 2))))
+
+(ert-deftest list-manager-test-move-region-down ()
+  "The lines of the region move below the line after them."
+  (should (string= "a\nd\nb\nc\n"
+                   (list-manager-test--move
+                    "a\nb\nc\nd\n" 2
+                    #'list-manager-move-line-or-region-down 2))))
+
+(ert-deftest list-manager-test-move-region-keeps-mark-active ()
+  "The region stays active after it is moved."
+  (with-temp-buffer
+    (insert "a\nb\nc\nd\n")
+    (goto-char (point-min))
+    (forward-line 1)
+    (let ((transient-mark-mode t))
+      (set-mark (point))
+      (forward-line 1)
+      (end-of-line)
+      (activate-mark)
+      (list-manager-move-line-or-region-down)
+      (should mark-active)
+      (should-not deactivate-mark))))
+
+(ert-deftest list-manager-test-move-line-or-region-up-without-region ()
+  "Without a region, the current line moves up."
+  (should (string= "b\na\nc\nd\n"
+                   (list-manager-test--move
+                    "a\nb\nc\nd\n" 2
+                    #'list-manager-move-line-or-region-up))))
+
+(ert-deftest list-manager-test-move-line-or-region-down-without-region ()
+  "Without a region, the current line moves down."
+  (should (string= "a\nc\nb\nd\n"
+                   (list-manager-test--move
+                    "a\nb\nc\nd\n" 2
+                    #'list-manager-move-line-or-region-down))))
+
+(ert-deftest list-manager-test-move-lines-keys ()
+  "The move commands are on their global keys and in the prefix keymap."
+  (should (eq (global-key-binding (kbd "C-S-<up>"))
+              #'list-manager-move-line-or-region-up))
+  (should (eq (global-key-binding (kbd "C-S-<down>"))
+              #'list-manager-move-line-or-region-down))
+  (should (eq (lookup-key list-manager-map (kbd "<up>"))
+              #'list-manager-move-line-or-region-up))
+  (should (eq (lookup-key list-manager-map (kbd "<down>"))
+              #'list-manager-move-line-or-region-down)))
+
+(ert-deftest list-manager-test-move-lines-old-names ()
+  "The names of the former move-lines package are obsolete aliases."
+  (dolist (name '(move-line-up move-line-down
+                               move-line-or-region-up
+                               move-line-or-region-down))
+    (let ((new (intern (format "list-manager-%s" name))))
+      (should (commandp name))
+      (should (eq (indirect-function name) (indirect-function new)))
+      (should (get name 'byte-obsolete-info)))))
+
+;;; ============================================================================
 ;;; Provide
 ;;; ============================================================================
 
