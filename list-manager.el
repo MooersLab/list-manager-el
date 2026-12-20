@@ -4,7 +4,7 @@
 
 ;; Author: Blaine Mooers <blaine-mooers@ou.edu>
 ;; Maintainer: Blaine Mooers <blaine-mooers@ou.edu>
-;; Version: 1.3.0
+;; Version: 1.4.0
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;; Package-Requires: ((emacs "27.1"))
 ;; Keywords: convenience, tools, tex, wp
@@ -45,7 +45,9 @@
 ;; commands compare two lists, sort a checklist by priority codes, align
 ;; the indentation of LaTeX \item lines, mark items as checked, and
 ;; consolidate the lists of a set of dated LaTeX files.  The old names of
-;; their commands and options still work as obsolete aliases.
+;; their commands and options still work as obsolete aliases.  Version
+;; 1.4.0 merged a sixth package, move-lines, which moves the current line
+;; or the lines of the region up or down.
 ;;
 ;; Most commands operate on the active region.  The commands are gathered
 ;; under the prefix key C-c x via the `list-manager-map' keymap.  See the
@@ -68,6 +70,7 @@
 ;; - Aligning LaTeX items
 ;; - Marking items as checked
 ;; - Consolidating lists across LaTeX files
+;; - Moving lines
 ;; - Key bindings
 ;; - Obsolete names from the merged packages
 
@@ -2468,6 +2471,65 @@ Uses `org-read-date' if available, otherwise reads a YYYY-MM-DD string."
   (list-manager--list-extract-run (list-manager-list-extract-read-files)))
 
 
+;;;; Moving lines
+
+;; These commands reorder the items of a list one line at a time.  They
+;; come from the former move-lines package.
+
+(defun list-manager-move-line-up ()
+  "Move the current line up by one line."
+  (interactive)
+  (transpose-lines 1)
+  (forward-line -2)
+  (indent-according-to-mode))
+
+(defun list-manager-move-line-down ()
+  "Move the current line down by one line."
+  (interactive)
+  (forward-line 1)
+  (transpose-lines 1)
+  (forward-line -1)
+  (indent-according-to-mode))
+
+(defun list-manager-move-line-or-region-up ()
+  "Move the current line or region up by one line."
+  (interactive)
+  (if (use-region-p)
+      (let ((start (region-beginning))
+            (end (region-end)))
+        (goto-char start)
+        (beginning-of-line)
+        (let ((beg (point)))
+          (goto-char end)
+          (end-of-line)
+          (let ((text (delete-and-extract-region beg (1+ (point)))))
+            (forward-line -1)
+            (insert text)
+            (forward-line -1)
+            (set-mark (+ (point) (- end start)))
+            (setq deactivate-mark nil))))
+    (list-manager-move-line-up)))
+
+(defun list-manager-move-line-or-region-down ()
+  "Move the current line or region down by one line."
+  (interactive)
+  (if (use-region-p)
+      (let ((start (region-beginning))
+            (end (region-end)))
+        (goto-char start)
+        (beginning-of-line)
+        (let ((beg (point)))
+          (goto-char end)
+          (end-of-line)
+          (let ((text (delete-and-extract-region beg (1+ (point)))))
+            (forward-line 1)
+            (insert text)
+            (forward-line (- (count-lines beg (+ beg (length text)))))
+            (set-mark (+ (point) (- end start)))
+            (setq deactivate-mark nil))))
+    (list-manager-move-line-down)))
+
+
 ;;;; Key bindings
 
 (defconst list-manager--key-bindings
@@ -2538,7 +2600,10 @@ Uses `org-read-date' if available, otherwise reads a YYYY-MM-DD string."
     ("E e" . list-manager-list-extract)
     ("E d" . list-manager-list-extract-last-days)
     ("E r" . list-manager-list-extract-range)
-    ("E o" . list-manager-list-extract-to-org))
+    ("E o" . list-manager-list-extract-to-org)
+    ;; Moving lines
+    ("<up>" . list-manager-move-line-or-region-up)
+    ("<down>" . list-manager-move-line-or-region-down))
   "Keys of `list-manager-map' and the commands that they run.
 Each entry is (KEY . COMMAND), where KEY is in the notation of `kbd'.")
 
@@ -2568,11 +2633,15 @@ Bound to the `C-c x' prefix by default.")
 (global-set-key (kbd "C-s-S-d")
                 #'list-manager-insert-checked-after-item-and-advance)
 
+;; The two keys of the former move-lines package.
+(global-set-key (kbd "C-S-<up>") #'list-manager-move-line-or-region-up)
+(global-set-key (kbd "C-S-<down>") #'list-manager-move-line-or-region-down)
+
 
 ;;;; Obsolete names from the merged packages
 
 ;; Remove this section to drop the names of the packages that were merged
-;; in version 1.3.0.  The obsolete option names are near the top of the
+;; in versions 1.3.0 and 1.4.0.  The obsolete option names are near the top of the
 ;; file.
 
 (define-obsolete-function-alias 'org-lists-compare-read-file
@@ -2623,6 +2692,14 @@ Bound to the `C-c x' prefix by default.")
   #'list-manager-list-extract-results-to-org "1.3.0")
 (define-obsolete-function-alias 'list-extract-again-files
   #'list-manager-list-extract-again-files "1.3.0")
+(define-obsolete-function-alias 'move-line-up
+  #'list-manager-move-line-up "1.4.0")
+(define-obsolete-function-alias 'move-line-down
+  #'list-manager-move-line-down "1.4.0")
+(define-obsolete-function-alias 'move-line-or-region-up
+  #'list-manager-move-line-or-region-up "1.4.0")
+(define-obsolete-function-alias 'move-line-or-region-down
+  #'list-manager-move-line-or-region-down "1.4.0")
 
 (provide 'list-manager)
 
