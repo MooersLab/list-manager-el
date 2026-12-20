@@ -1816,8 +1816,9 @@ Returns the buffer contents after executing BODY."
   (with-temp-buffer
     (insert "- a\n- b\n- c\n- d")
     (goto-char (point-min))
-    (push-mark (save-excursion (forward-line 3) (point)) t t)
-    (list-manager-org-dash-list-to-latex-items)
+    (let ((transient-mark-mode t))
+      (push-mark (save-excursion (forward-line 3) (point)) t t)
+      (list-manager-org-dash-list-to-latex-items))
     (should (equal (buffer-string)
                    "    \\item a\n    \\item b\n    \\item c\n- d"))))
 
