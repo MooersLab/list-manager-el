@@ -1276,6 +1276,46 @@ Blank lines include empty lines and lines containing only whitespace."
   (interactive "r")
   (flush-lines "^[[:space:]]*$" beg end))
 
+(defconst list-manager--latex-checkbox-labels
+  '("" "X" "x" "-" "\\checked" "\\unchecked" "\\done"
+    "$\\square$" "$\\boxtimes$" "$\\checkmark$" "\\checkmark")
+  "Labels of a LaTeX \\item that mark a checklist state.
+The labels are compared after the surrounding whitespace is
+trimmed, so \\item [ ] has the empty label.  Any other label is
+the term of a description item.")
+
+(defconst list-manager--latex-item-start-regexp
+  "[ \t]*\\\\item\\(?:[ \t]*\\[\\|[^[:alpha:]@]\\|$\\)"
+  "Regexp matching the start of a line that opens a LaTeX \\item.
+It is meant for `looking-at' at the beginning of a line.  It does
+not match macros such as \\itemsep.")
+
+(defconst list-manager--latex-environment-line-regexp
+  "[ \t]*\\\\\\(?:begin\\|end\\)[ \t]*{"
+  "Regexp matching the start of a LaTeX \\begin or \\end line.
+It is meant for `looking-at' at the beginning of a line.")
+
+(defun list-manager--item-end (limit)
+  "Return the end position of the list item that starts on the current line.
+A LaTeX item runs from its \\item line up to the next \\item
+line, the next \\begin or \\end line, or LIMIT, whichever comes
+first.  Trailing blank lines are not part of the item.  Any other
+item is the current line alone."
+  (save-excursion
+    (beginning-of-line)
+    (let ((item-end (line-end-position)))
+      (when (looking-at list-manager--latex-item-start-regexp)
+        (forward-line 1)
+        (while (and (< (point) limit)
+                    (not (eobp))
+                    (not (looking-at list-manager--latex-item-start-regexp))
+                    (not (looking-at
+                          list-manager--latex-environment-line-regexp)))
+          (unless (looking-at "[ \t]*$")
+            (setq item-end (line-end-position)))
+          (forward-line 1)))
+      item-end)))
+
 (defun list-manager--item-key (line &optional ignore-case)
   "Return the text of the list item on LINE without its list markup.
 The markup removed is the indentation, a list marker (-, +, an
@@ -1283,13 +1323,39 @@ indented *, or a number followed by a period or a closing
 parenthesis), a checkbox ([ ], [X], or [-]), headline stars, a
 TODO keyword, a priority cookie, and trailing headline tags.  The
 TODO keywords are those of the package and of the current org
-buffer.  With IGNORE-CASE non-nil, return the text in lower case."
+buffer.
+
+For a LaTeX item, the markup removed is \\item and a checklist
+label such as [ ], [X], [\\checked], or [\\unchecked].  The term
+of a description item, as in \\item[Term], is kept as part of the
+text, so two description items match only when both the term and
+the description match.  A \\begin or \\end line returns the empty
+string, which callers treat as a line without an item.
+
+With IGNORE-CASE non-nil, return the text in lower case."
   (let ((case-fold-search nil)
         (keywords (append list-manager--open-todo-keywords
                           list-manager--closed-todo-keywords
                           (bound-and-true-p org-todo-keywords-1)))
         (key line))
     (cond
+     ;; LaTeX environment delimiter: not an item.
+     ((string-match-p "\\`[ \t]*\\\\\\(?:begin\\|end\\)[ \t]*{" key)
+      (setq key ""))
+     ;; LaTeX item with an optional label.  The second test keeps
+     ;; macros such as \itemsep from being read as items.
+     ((and (string-match
+            "\\`[ \t]*\\\\item\\(?:[ \t]*\\[\\([^]]*\\)\\]\\)?" key)
+           (or (match-beginning 1)
+               (not (string-match-p "\\`[[:alpha:]@]"
+                                    (substring key (match-end 0))))))
+      (let ((label (and (match-beginning 1)
+                        (string-trim (match-string 1 key))))
+            (text (string-trim (substring key (match-end 0)))))
+        (setq key (if (or (null label)
+                          (member label list-manager--latex-checkbox-labels))
+                      text
+                    (string-trim (format "[%s] %s" label text))))))
      ;; Org headline: stars at column 0.
      ((string-match "\\`\\*+[ \t]+" key)
       (setq key (substring key (match-end 0)))
@@ -1313,18 +1379,28 @@ buffer.  With IGNORE-CASE non-nil, return the text in lower case."
   "Delete the redundant list items in the region between BEG and END.
 The list can be a simple list of lines, a dash list that uses any
 of the bullets -, +, or *, a numbered list, a checklist, or a
-list of TODO headlines.  Two items are redundant when their text
-is identical after the list markup is removed, so \"- [ ] buy
-milk\" and \"+ [X] buy milk\" count as the same item.  The first
-occurrence is kept and the later ones are deleted.  Blank lines
-and items without text are left in place.
+list of TODO headlines.  It can also be a LaTeX list of \\item
+lines from an itemize, enumerate, or description environment, or
+a LaTeX checklist in the form \\item [ ] or \\item[\\checked].
+
+Two items are redundant when their text is identical after the
+list markup is removed, so \"- [ ] buy milk\" and \"+ [X] buy
+milk\" count as the same item.  The term of a LaTeX description
+item is part of its text.  The first occurrence is kept and the
+later ones are deleted.  Blank lines, items without text, and
+\\begin and \\end lines are left in place.
 
 With a prefix argument, IGNORE-CASE is non-nil and the comparison
 ignores letter case.
 
-Each line is treated as one item.  A region that ends at the
-start of a line does not touch that line.  Return the number of
-items deleted."
+A LaTeX item is everything from its \\item line up to the next
+\\item line or the next \\begin or \\end line, so an item that is
+wrapped over several lines is compared and deleted as a whole.
+Line breaks and runs of spaces inside a LaTeX item are ignored in
+the comparison.  Every other line is treated as one item.
+
+A region that ends at the start of a line does not touch that
+line.  Return the number of items deleted."
   (interactive "*r\nP")
   (let ((seen (make-hash-table :test #'equal))
         (end-marker (copy-marker end))
@@ -1333,19 +1409,25 @@ items deleted."
       (goto-char beg)
       (beginning-of-line)
       (while (< (point) end-marker)
-        (let ((key (list-manager--item-key
-                    (buffer-substring-no-properties
-                     (line-beginning-position) (line-end-position))
-                    ignore-case)))
+        (let* ((item-beg (point))
+               (item-end (list-manager--item-end end-marker))
+               (text (buffer-substring-no-properties item-beg item-end))
+               (key (list-manager--item-key
+                     ;; Only a LaTeX item can span lines.
+                     (if (string-match-p "\n" text)
+                         (replace-regexp-in-string "[ \t\n]+" " " text)
+                       text)
+                     ignore-case)))
           (cond
            ((string-empty-p key)
+            (goto-char item-end)
             (forward-line 1))
            ((gethash key seen)
-            (delete-region (line-beginning-position)
-                           (min (point-max) (1+ (line-end-position))))
+            (delete-region item-beg (min (point-max) (1+ item-end)))
             (setq count (1+ count)))
            (t
             (puthash key t seen)
+            (goto-char item-end)
             (forward-line 1))))))
     (set-marker end-marker nil)
     (message "Deleted %d redundant item(s)" count)

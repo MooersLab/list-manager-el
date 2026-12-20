@@ -837,7 +837,24 @@ indentation, the list marker, the checkbox, the headline stars, the
 @code{TODO} keyword, the priority cookie, and the tags.  The first
 occurrence is kept and the later ones are deleted.  Blank lines and
 items without text are left in place.  Each line is treated as one
-item.
+item, except for a @LaTeX{} item, as described below.
+
+The command also works on @LaTeX{} lists of @code{\item} lines from
+@code{itemize}, @code{enumerate}, and @code{description} environments,
+and on @LaTeX{} checklists in the forms @code{\item [ ]} and
+@code{\item[\checked]}.  The checklist state is ignored.  The term of
+a description item, as in @code{\item[Term]}, is part of the item text,
+so two description items are redundant only when both the term and the
+description match.  The @code{\begin} and @code{\end} lines are left
+in place.
+
+A @LaTeX{} item is everything from its @code{\item} line up to the
+next @code{\item} line or the next @code{\begin} or @code{\end}
+line.  An item that is wrapped over several lines is therefore compared
+and deleted as a whole.  Line breaks and runs of spaces inside the item
+are ignored in the comparison, so two copies of an item that are
+wrapped at different places are still redundant.  The blank lines that
+follow an item are left in place.
 
 With a prefix argument, the comparison ignores letter case.
 

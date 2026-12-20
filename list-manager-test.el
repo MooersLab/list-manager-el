@@ -2017,6 +2017,110 @@ My todo list mentions TODO in prose.
                   (point-min) (point-max))))
     (should (string= (buffer-string) "a\nb"))))
 
+(ert-deftest list-manager-test-delete-redundant-latex-itemize ()
+  "Repeated \\item lines are deleted and the environment lines are kept."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "\\begin{itemize}\n  \\item a\n  \\item b\n  \\item a\n\\end{itemize}\n"
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result
+                     "\\begin{itemize}\n  \\item a\n  \\item b\n\\end{itemize}\n"))))
+
+(ert-deftest list-manager-test-delete-redundant-latex-enumerate-nested ()
+  "Repeated \\begin and \\end lines of nested lists are never deleted."
+  (let* ((text (concat "\\begin{enumerate}\n\\item a\n"
+                       "\\begin{enumerate}\n\\item b\n\\end{enumerate}\n"
+                       "\\item b\n\\end{enumerate}\n"))
+         (result (list-manager-test-with-temp-buffer text
+                   (list-manager-delete-redundant-items-in-region
+                    (point-min) (point-max)))))
+    (should (string= result
+                     (concat "\\begin{enumerate}\n\\item a\n"
+                             "\\begin{enumerate}\n\\item b\n\\end{enumerate}\n"
+                             "\\end{enumerate}\n")))))
+
+(ert-deftest list-manager-test-delete-redundant-latex-description ()
+  "Description items match only when the term and the description match."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "\\item[RNA] a polymer\n\\item [RNA] a polymer\n\\item[DNA] a polymer\n\\item[RNA] an acid\n"
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result
+                     "\\item[RNA] a polymer\n\\item[DNA] a polymer\n\\item[RNA] an acid\n"))))
+
+(ert-deftest list-manager-test-delete-redundant-latex-checklist ()
+  "The state of a LaTeX checklist item is ignored in both checklist styles."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "\\item [ ] milk\n\\item [X] milk\n\\item eggs\n\\item[\\checked] eggs\n\\item[\\unchecked] milk\n"
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result "\\item [ ] milk\n\\item eggs\n"))))
+
+(ert-deftest list-manager-test-delete-redundant-latex-and-org-mixed ()
+  "A LaTeX item and an org item with the same text are redundant."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "- [ ] milk\n* TODO milk\n\\item milk\n"
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result "- [ ] milk\n"))))
+
+(ert-deftest list-manager-test-delete-redundant-latex-not-an-item ()
+  "A macro that starts with \\item, such as \\itemsep, is not an item."
+  (should (equal (list-manager--item-key "\\itemsep 0pt") "\\itemsep 0pt"))
+  (should (equal (list-manager--item-key "\\item") ""))
+  (should (equal (list-manager--item-key "  \\item[Term]") "[Term]")))
+
+(ert-deftest list-manager-test-delete-redundant-latex-multiline-item ()
+  "A wrapped LaTeX item is compared and deleted as a whole."
+  (let ((result (list-manager-test-with-temp-buffer
+                    (concat "\\begin{itemize}\n"
+                            "\\item Collect the data\n  at the beamline.\n"
+                            "\\item Index the images.\n"
+                            "\\item Collect the data at\n  the beamline.\n"
+                            "\\end{itemize}\n")
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result
+                     (concat "\\begin{itemize}\n"
+                             "\\item Collect the data\n  at the beamline.\n"
+                             "\\item Index the images.\n"
+                             "\\end{itemize}\n")))))
+
+(ert-deftest list-manager-test-delete-redundant-latex-multiline-differs ()
+  "Items that share a first line but differ later are both kept."
+  (let* ((text "\\item Collect the data\n  at home.\n\\item Collect the data\n  at SSRL.\n")
+         (result (list-manager-test-with-temp-buffer text
+                   (list-manager-delete-redundant-items-in-region
+                    (point-min) (point-max)))))
+    (should (string= result text))))
+
+(ert-deftest list-manager-test-delete-redundant-latex-continuation-lines ()
+  "Identical continuation lines of different items are not deleted."
+  (let* ((text "\\item[RNA]\n  a polymer\n\\item[DNA]\n  a polymer\n")
+         (result (list-manager-test-with-temp-buffer text
+                   (list-manager-delete-redundant-items-in-region
+                    (point-min) (point-max)))))
+    (should (string= result text))))
+
+(ert-deftest list-manager-test-delete-redundant-latex-keeps-blank-lines ()
+  "Blank lines between LaTeX items stay, and a paragraph break is in the item."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "\\item a\n\n  more\n\n\\item b\n\n\\item a\n\n  more\n\n\\end{itemize}\n"
+                  (list-manager-delete-redundant-items-in-region
+                   (point-min) (point-max)))))
+    (should (string= result
+                     "\\item a\n\n  more\n\n\\item b\n\n\n\\end{itemize}\n"))))
+
+(ert-deftest list-manager-test-delete-redundant-latex-multiline-stays-in-region ()
+  "A LaTeX item does not reach past the end of the region."
+  (with-temp-buffer
+    (insert "\\item a\n  b\n\\item a\n  b\n  c\n")
+    (goto-char (point-min))
+    (forward-line 4)
+    (should (= 1 (list-manager-delete-redundant-items-in-region
+                  (point-min) (point))))
+    (should (string= (buffer-string) "\\item a\n  b\n  c\n"))))
+
 ;;; ============================================================================
 ;;; Provide
 ;;; ============================================================================

@@ -86,7 +86,7 @@ Provide confidence for MELPA submission.
 
 @section Test Coverage
 
-The test suite contains 172 tests covering:
+The test suite contains 183 tests covering:
 
 @itemize @bullet
 @item
@@ -187,7 +187,7 @@ The test was skipped (usually due to missing dependencies).
 Expected output for a successful run:
 
 @example
-Ran 172 tests, 172 results as expected, 0 unexpected
+Ran 183 tests, 183 results as expected, 0 unexpected
 @end example
 
 @node Test Categories
@@ -523,6 +523,59 @@ comparison.
 
 @deffn Test list-manager-test-delete-redundant-returns-count
 Tests that the command returns the number of deleted items.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-itemize
+Tests that repeated @code{\item} lines are deleted and the environment
+lines are kept.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-enumerate-nested
+Tests that the repeated @code{\begin} and @code{\end} lines of nested
+lists are never deleted.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-description
+Tests that description items match only when the term and the
+description match.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-checklist
+Tests that the state of a @LaTeX{} checklist item is ignored in both
+checklist styles.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-and-org-mixed
+Tests that a @LaTeX{} item and an org item with the same text are
+redundant.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-not-an-item
+Tests that a macro that starts with @code{\item}, such as
+@code{\itemsep}, is not read as an item.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-multiline-item
+Tests that a wrapped @LaTeX{} item is compared and deleted as a whole,
+whatever the position of its line breaks.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-multiline-differs
+Tests that items that share a first line but differ later are both kept.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-continuation-lines
+Tests that identical continuation lines of different items are not
+deleted.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-keeps-blank-lines
+Tests that blank lines between @LaTeX{} items stay in place and that a
+paragraph break belongs to its item.
+@end deffn
+
+@deffn Test list-manager-test-delete-redundant-latex-multiline-stays-in-region
+Tests that a @LaTeX{} item does not reach past the end of the region.
 @end deffn
 
 @node Integration Tests
