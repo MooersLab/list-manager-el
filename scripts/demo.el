@@ -1,14 +1,30 @@
 ;;; demo.el --- Record the README demo GIFs for list-manager -*- lexical-binding: t; -*-
 
+;; Copyright (C) 2026 Blaine Mooers
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
+;;; Commentary:
+
 ;; Run inside a graphical Emacs (under Xvfb) after loading list-manager.el.
 ;; Each demo drives the real key bindings with `execute-kbd-macro' and
 ;; saves one PNG per step; make-gifs.sh joins the PNGs into GIFs.
+;;
+;; Set the environment variable LIST_MANAGER_DEMOS to a space-separated
+;; list of GIF names to record only those demos.
+
+;;; Code:
 
 (require 'org)
 
-(defvar demo-out-dir (expand-file-name "frames/" (file-name-directory load-file-name)))
-(defvar demo-frame-number 0)
-(defvar demo-name nil)
+(defvar demo-out-dir
+  (expand-file-name "frames/" (file-name-directory load-file-name))
+  "Directory that receives the PNG frames.")
+
+(defvar demo-frame-number 0
+  "Number of the next frame of the current demo.")
+
+(defvar demo-name nil
+  "Name of the current demo, which is also the name of its GIF.")
 
 (defface demo-caption
   '((t :inherit variable-pitch :height 1.15 :weight bold
@@ -58,7 +74,7 @@
   (deactivate-mark))
 
 (defun demo-todo-headlines ()
-  (setq demo-name "lines-to-todo-headlines")
+  "Record the conversion of a mixed list to second-order TODO headlines."
   (demo-buffer "plan.org" #'org-mode
                "Draft the methods section\n- Rerun the refinement\n- [X] Upload the data to the PDB\n3. Email the coauthors\n")
   (demo-shot "A mixed list in an org file" 2.0)
@@ -69,7 +85,7 @@
   (demo-shot "C-c x T 2   lines to second-order TODO headlines" 4.0))
 
 (defun demo-checklist ()
-  (setq demo-name "lines-to-org-checklist")
+  "Record the conversion of lines to a checklist with the plus marker."
   (demo-buffer "plan.org" #'org-mode
                "Draft the methods section\n- Rerun the refinement\n** DONE Upload the data to the PDB\n3. Email the coauthors\n")
   (demo-shot "Plain lines, a dash item, a DONE headline, a numbered item" 2.0)
@@ -80,7 +96,7 @@
   (demo-shot "C-c x M  then  +   lines to a checklist with the + marker" 4.0))
 
 (defun demo-unchecked ()
-  (setq demo-name "extract-unchecked-items")
+  "Record the extraction of the unchecked items of a checklist."
   (demo-buffer "week.org" #'org-mode
                "- [ ] Buy groceries\n- [X] Call doctor\n- [ ] Write report\n- [X] Back up the diffraction images\n- [ ] Review the manuscript\n")
   (demo-shot "A checklist with finished and unfinished items" 2.0)
@@ -100,7 +116,7 @@
   (delete-other-windows))
 
 (defun demo-restore ()
-  (setq demo-name "restore-latex-formatting")
+  "Record the repair of LaTeX that 750words flattened."
   (demo-buffer "chapter.tex" #'latex-mode
                "section{Data collection} begin{itemize} item Mount the crystal. item Collect 360 degrees of data. item Process the images. end{itemize}")
   (visual-line-mode 1)
@@ -111,7 +127,45 @@
   (goto-char (point-max))
   (demo-shot "C-c x R   backslashes and newlines restored" 4.5))
 
+(defun demo-redundant ()
+  "Record the deletion of the redundant items of a mixed list."
+  (demo-buffer "plan.org" #'org-mode
+               (concat "- Collect the diffraction data\n"
+                       "- [X] Index the images\n"
+                       "+ collect the diffraction data\n"
+                       "1. Index the images\n"
+                       "- Refine the structure\n"
+                       "  * [ ] Refine the structure\n"
+                       "- Deposit the coordinates\n"))
+  (demo-shot "A list with repeated items in several notations" 2.5)
+  (demo-select-all)
+  (demo-shot "Select the list" 1.5)
+  (demo-keys "C-c x =")
+  (goto-char (point-max))
+  (demo-shot "C-c x =   repeats deleted, whatever their list markup" 3.5)
+  (demo-select-all)
+  (demo-shot "Select the list again" 1.5)
+  (demo-keys "C-u C-c x =")
+  (goto-char (point-max))
+  (demo-shot "C-u C-c x =   letter case is ignored too" 4.0))
+
+(defconst demo-functions
+  '(("lines-to-todo-headlines" . demo-todo-headlines)
+    ("lines-to-org-checklist" . demo-checklist)
+    ("extract-unchecked-items" . demo-unchecked)
+    ("restore-latex-formatting" . demo-restore)
+    ("delete-redundant-items" . demo-redundant))
+  "The demos in recording order.
+Each entry is (NAME . FUNCTION), where NAME is the name of the GIF.")
+
+(defun demo-wanted-p (name)
+  "Return non-nil when the demo that records the GIF NAME should run.
+Every demo runs unless LIST_MANAGER_DEMOS names a subset."
+  (let ((wanted (split-string (or (getenv "LIST_MANAGER_DEMOS") ""))))
+    (or (null wanted) (member name wanted))))
+
 (defun demo-run ()
+  "Record the wanted demos and exit Emacs."
   (condition-case err
       (progn
         (make-directory demo-out-dir t)
@@ -121,10 +175,10 @@
         (setq org-startup-folded nil
               message-log-max nil
               inhibit-message t)
-        (demo-todo-headlines)
-        (demo-checklist)
-        (demo-unchecked)
-        (demo-restore))
+        (pcase-dolist (`(,name . ,demo) demo-functions)
+          (when (demo-wanted-p name)
+            (setq demo-name name)
+            (funcall demo))))
     (error (with-temp-file (concat demo-out-dir "ERROR.txt")
              (insert (format "%S" err)))))
   (kill-emacs 0))
