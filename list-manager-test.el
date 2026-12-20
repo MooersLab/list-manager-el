@@ -1725,6 +1725,137 @@ Call mom"
       (should (< elapsed 5.0)))))
 
 ;;; ============================================================================
+;;; Regression Tests: Bugs Fixed in Version 1.1.2
+;;; ============================================================================
+
+(defmacro list-manager-test-with-org-outline (keywords content &rest body)
+  "Execute BODY in an org buffer holding CONTENT, with point at the start.
+KEYWORDS is the TODO keyword sequence for the buffer.
+Returns the buffer contents after executing BODY."
+  (declare (indent 2))
+  `(let ((org-todo-keywords (list (cons 'sequence ,keywords)))
+         (org-log-done nil))
+     (with-temp-buffer
+       (insert ,content)
+       (org-mode)
+       (goto-char (point-min))
+       ,@body
+       (buffer-substring-no-properties (point-min) (point-max)))))
+
+(ert-deftest list-manager-test-carry-forward-keeps-checkbox-bullets ()
+  "Carrying forward checks the original boxes and keeps their bullets."
+  (let ((result (list-manager-test-with-org-outline '("TODO" "|" "DONE")
+                    "* Week 1
+** Research
+- [ ] refine structure
+  + [ ] nested box
+- [X] index images
+"
+                  (list-manager-carry-forward-todos))))
+    (should (string-match-p "^- \\[X\\] refine structure$" result))
+    (should (string-match-p "^  \\+ \\[X\\] nested box$" result))
+    (should (string-match-p "^- \\[X\\] index images$" result))
+    ;; No box may be left without its bullet.
+    (should-not (string-match-p "^[ \t]*\\[X\\]" result))
+    ;; The unchecked copies arrive under Next Week.
+    (should (string-match-p "Next Week\\(?:.\\|\n\\)*- \\[ \\] +refine structure"
+                            result))))
+
+(ert-deftest list-manager-test-carry-forward-leaves-someday-in-place ()
+  "A SOMEDAY headline is neither carried forward nor marked DONE."
+  (let ((result (list-manager-test-with-org-outline
+                    '("TODO" "SOMEDAY" "|" "DONE" "CANCELLED")
+                    "* Week 1
+** Research
+*** TODO Write paper
+*** SOMEDAY Learn Clojure
+"
+                  (list-manager-carry-forward-todos))))
+    (should (string-match-p "^\\*\\*\\* DONE Write paper$" result))
+    (should (string-match-p "^\\*\\*\\* SOMEDAY Learn Clojure$" result))
+    (should-not (string-match-p "Next Week\\(?:.\\|\n\\)*Learn Clojure" result))))
+
+(ert-deftest list-manager-test-carry-forward-both-cancelled-spellings ()
+  "CANCELED and CANCELLED headlines are both left in place."
+  (let ((result (list-manager-test-with-org-outline
+                    '("TODO" "CANCELED" "CANCELLED" "|" "DONE")
+                    "* Week 1
+** Research
+*** CANCELED American spelling
+*** CANCELLED British spelling
+*** TODO Write paper
+"
+                  (list-manager-carry-forward-todos))))
+    (should (string-match-p "^\\*\\*\\* CANCELED American spelling$" result))
+    (should (string-match-p "^\\*\\*\\* CANCELLED British spelling$" result))
+    (should-not (string-match-p "Next Week\\(?:.\\|\n\\)*spelling" result))
+    (should (string-match-p "Next Week\\(?:.\\|\n\\)*TODO Write paper" result))))
+
+(ert-deftest list-manager-test-add-backslashes-respects-case ()
+  "Capitalized words that resemble LaTeX keywords are left alone."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "Index the images. The END. item one"
+                  (list-manager-add-backslashes (point-min) (point-max)))))
+    (should (equal result "Index the images. The END. \\item one"))))
+
+(ert-deftest list-manager-test-repair-stripped-item-list-respects-case ()
+  "A capitalized \"Item\" in the text is not turned into a list marker."
+  (let ((result (list-manager-test-with-temp-buffer
+                    "item Check Item 3. item Done."
+                  (list-manager-repair-stripped-item-list (point-min) (point-max)))))
+    (should (equal result "\\item Check Item 3.\n\\item Done."))))
+
+(ert-deftest list-manager-test-org-dash-list-to-latex-items-keeps-case ()
+  "An item in capital letters does not turn \\item into capitals."
+  (let ((result (list-manager-test-with-temp-buffer "- FIRST ITEM\n- second"
+                  (list-manager-org-dash-list-to-latex-items))))
+    (should (equal result "    \\item FIRST ITEM\n    \\item second"))))
+
+(ert-deftest list-manager-test-org-dash-list-to-latex-items-stays-in-region ()
+  "A dash item just past the end of the region is not converted."
+  (with-temp-buffer
+    (insert "- a\n- b\n- c\n- d")
+    (goto-char (point-min))
+    (push-mark (save-excursion (forward-line 3) (point)) t t)
+    (list-manager-org-dash-list-to-latex-items)
+    (should (equal (buffer-string)
+                   "    \\item a\n    \\item b\n    \\item c\n- d"))))
+
+(ert-deftest list-manager-test-dash-list-to-latex-items-exact ()
+  "Dash items convert line for line, and a percent sign survives."
+  (let ((result (list-manager-test-with-region "- First item\n- Second 50% item"
+                  (list-manager-dash-list-to-latex-items))))
+    (should (equal result "\\item First item\n\\item Second 50% item"))))
+
+(ert-deftest list-manager-test-numbered-list-to-latex-items-exact ()
+  "Numbered items convert line for line, and a percent sign survives."
+  (let ((result (list-manager-test-with-region "1. One\n2. Two is 10% done"
+                  (list-manager-numbered-list-to-latex-items))))
+    (should (equal result "\\item One\n\\item Two is 10% done"))))
+
+(ert-deftest list-manager-test-list-to-checkboxes-keeps-narrowing ()
+  "Converting a list to checkboxes leaves the user's narrowing in place."
+  (with-temp-buffer
+    (insert "before\n- a\n- b\nafter")
+    (goto-char (point-min))
+    (forward-line 1)
+    (narrow-to-region (point) (save-excursion (forward-line 2) (point)))
+    (list-manager-org-convert-list-in-region-to-checkboxes (point-min) (point-max))
+    (should (buffer-narrowed-p))
+    (should (equal (buffer-string) "- [ ] a\n- [ ] b\n"))))
+
+(ert-deftest list-manager-test-checkboxes-to-list-keeps-narrowing ()
+  "Converting checkboxes to a list leaves the user's narrowing in place."
+  (with-temp-buffer
+    (insert "before\n- [ ] a\n- [X] b\nafter")
+    (goto-char (point-min))
+    (forward-line 1)
+    (narrow-to-region (point) (save-excursion (forward-line 2) (point)))
+    (list-manager-org-convert-checkboxes-in-region-to-list (point-min) (point-max))
+    (should (buffer-narrowed-p))
+    (should (equal (buffer-string) "- a\n- b\n"))))
+
+;;; ============================================================================
 ;;; Provide
 ;;; ============================================================================
 
