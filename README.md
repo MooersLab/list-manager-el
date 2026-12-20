@@ -1,6 +1,6 @@
-![Version](https://img.shields.io/static/v1?label=list-manager&message=1.2.1&color=brightcolor)
+![Version](https://img.shields.io/static/v1?label=list-manager&message=1.3.0&color=brightcolor)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Emacs](https://img.shields.io/badge/Emacs-26.1+-purple.svg)](https://www.gnu.org/software/emacs/)
+[![Emacs](https://img.shields.io/badge/Emacs-27.1+-purple.svg)](https://www.gnu.org/software/emacs/)
 
 # List Manager
 
@@ -28,11 +28,19 @@ manuscripts.
   keywords, and repair `\item` lists that were flattened into one line.
 - Reflow prose to one sentence per line, add missing terminal periods to
   slide bullets, and remove blank lines from a region.
+- Compare two lists, from two files or from two org headlines, and show
+  the items unique to each.
+- Sort an org checklist by priority codes such as `A1`, `A2`, and `B1`.
+- Align the indentation of LaTeX `\item` lines in a region or in the
+  enclosing environment.
+- Mark the item on the current line as done by inserting `[\checked]`.
+- Consolidate the lists from a week of dated LaTeX files into one list,
+  in a buffer or in an org file.
 - Reach every command through the `C-c x` prefix keymap.
 
 ## Requirements
 
-- GNU Emacs 26.1 or later.
+- GNU Emacs 27.1 or later.
 - `org` and `cl-lib`, both of which ship with Emacs.
 - For the Info manual: `makeinfo` from the Texinfo package.
 
@@ -230,6 +238,53 @@ letter case as well, so the third line is deleted too.
 
 ![Deleting the redundant items of a list written in several notations](images/delete-redundant-items.gif)
 
+### Example: sort a checklist by priority code
+
+Before:
+
+```org
+- [ ] B1* SSRL travel
+- [X] C3 Order the cryoloops
+- [ ] A2 GFA preparation
+- [ ] A1 Taxes
+```
+
+After `C-c x S` with point on any item:
+
+```org
+- [X] C3 Order the cryoloops
+- [ ] A1 Taxes
+- [ ] A2 GFA preparation
+- [ ] B1* SSRL travel
+```
+
+Completed items move to the top. Set
+`list-manager-sort-checklist-done-first` to `nil` to sort them with the
+open items.
+
+### Example: consolidate a week of to-do lists
+
+Each daily file of a writing log ends with a block of to-do items:
+
+```latex
+% TODO Items
+\begin{itemize}[label=\unchecked]
+\item Reply to my brother.
+\item Rework the grant aims page.
+\end{itemize}
+```
+
+Set the log root once:
+
+```elisp
+(setq list-manager-list-extract-root-directory "~/2026words/Content/")
+```
+
+Then `C-c x E d` gathers the lists of the last seven days into the
+`*list-extract*` buffer, even when the week spans two monthly
+subfolders. Repeated items are listed once. With a prefix argument, the
+result goes to an org file.
+
 ## Commands and key bindings
 
 Every command is bound under the `C-c x` prefix through the
@@ -325,6 +380,40 @@ Every command is bound under the `C-c x` prefix through the
 | `C-c x w` | `list-manager-unwrap-to-one-sentence-per-line`   |
 | `C-c x P` | `list-manager-org-list-package-functions`        |
 
+### Comparing and sorting
+
+| Key       | Command                         |
+|:----------|:--------------------------------|
+| `C-c x v` | `list-manager-compare-lists`    |
+| `C-c x S` | `list-manager-sort-checklist`   |
+
+### Aligning LaTeX items
+
+| Key       | Command                                         |
+|:----------|:------------------------------------------------|
+| `C-c x a` | `list-manager-align-latex-items`                |
+| `C-c x A` | `list-manager-align-latex-items-in-environment` |
+|           | `list-manager-align-latex-items-with-indent`    |
+
+### Marking items as checked
+
+| Key       | Command                                              |
+|:----------|:-----------------------------------------------------|
+| `C-c x h` | `list-manager-insert-checked-after-item`             |
+| `C-c x H` | `list-manager-insert-checked-after-item-and-advance` |
+
+These two commands also keep the global keys of the former
+`insert-checked` package, `C-s-d` and `C-s-S-d`.
+
+### Consolidating lists across LaTeX files
+
+| Key         | Command                               |
+|:------------|:--------------------------------------|
+| `C-c x E e` | `list-manager-list-extract`           |
+| `C-c x E d` | `list-manager-list-extract-last-days` |
+| `C-c x E r` | `list-manager-list-extract-range`     |
+| `C-c x E o` | `list-manager-list-extract-to-org`    |
+
 One command also carries a direct global binding: `C-c C-x n` for numbering
 an unordered list.
 
@@ -340,6 +429,29 @@ packages. Use the `C-c x` prefix for these commands.
 
 The last command was named `list-manager/delete-blank-lines-in-region`
 before version 1.2.1. The old name still works but is obsolete.
+
+## Merged packages
+
+Version 1.3.0 merged five smaller packages into List Manager. Every
+command and option now starts with `list-manager-`. The old names still
+work as obsolete aliases.
+
+| Former package       | Former command              | New command                              |
+|:---------------------|:----------------------------|:-----------------------------------------|
+| `org-lists-compare`  | `org-lists-compare`         | `list-manager-compare-lists`             |
+| `org-sort-checklist` | `org-sort-checklist`        | `list-manager-sort-checklist`            |
+| `align-latex-items`  | `align-latex-items`         | `list-manager-align-latex-items`         |
+| `insert-checked`     | `insert-checked-after-item` | `list-manager-insert-checked-after-item` |
+| `list-extract`       | `list-extract`              | `list-manager-list-extract`              |
+
+The other names follow the same pattern. For example,
+`list-extract-last-days` is now `list-manager-list-extract-last-days`
+and the option `align-latex-items-indent` is now
+`list-manager-align-latex-items-indent`.
+
+To migrate, replace lines such as `(require 'list-extract)` in your init
+file with `(require 'list-manager)` and remove the old packages from
+your load path.
 
 ## Configuration
 
@@ -383,7 +495,7 @@ C-h i m list-manager RET
 
 ## Running tests
 
-List Manager includes an ERT suite of 201 tests that covers every public
+List Manager includes an ERT suite of 368 tests that covers every public
 command, several bidirectional round trips, edge cases, and two
 performance checks.
 
@@ -409,7 +521,7 @@ M-x ert RET t RET
 The expected result is:
 
 ```
-Ran 201 tests, 201 results as expected, 0 unexpected
+Ran 368 tests, 368 results as expected, 0 unexpected
 ```
 
 The test suite has its own Info manual, which `make info` also builds.
@@ -423,6 +535,7 @@ list-manager/
 ├── list-manager-test.el     # ERT test suite
 ├── list-manager.texi        # Texinfo manual for the package
 ├── list-manager-test.texi   # Texinfo manual for the test suite
+├── test/fixtures/           # Sample LaTeX files for the list-extract tests
 ├── Makefile                 # Build, test, and install automation
 ├── images/                  # Demo GIFs for this README
 │   └── LICENSE              # CC BY 4.0 license for the images
@@ -449,6 +562,11 @@ The code is licensed under the GNU General Public License, version 3 or
 requires a GPL-compatible license, and this one meets that requirement.
 See the [LICENSE](LICENSE) file for details.
 
+The section of `list-manager.el` that compares lists comes from
+`org-lists-compare`, which was released under the MIT license. Its
+copyright and permission notice is kept in that section, as the MIT
+license requires. The MIT license is compatible with the GPL.
+
 The images in the `images` folder are licensed under the Creative Commons
 Attribution 4.0 International License (CC BY 4.0). See
 [images/LICENSE](images/LICENSE) for details.
@@ -461,6 +579,7 @@ give its name, as in `scripts/make-gifs.sh delete-redundant-items`.
 
 | Version | Changes                                                                                                                                            | Date         |
 |:--------|:---------------------------------------------------------------------------------------------------------------------------------------------------|:-------------|
+| 1.3.0   | Merged the packages `org-lists-compare`, `org-sort-checklist`, `align-latex-items`, `insert-checked`, and `list-extract` into `list-manager.el`, with their 162 tests, for 368 tests in total. Every command and option now starts with `list-manager-`, and the old names remain as obsolete aliases. Added keys for the new commands under `C-c x`. Fixed `list-manager-insert-checked-after-item` on dash items, which gave `-[\checked]  text` and now gives `- [\checked] text`. The package now requires Emacs 27.1. | 2026 December 20 |
 | 1.2.1   | Refactored the code behind `list-manager-delete-redundant-items-in-region` into one helper per list notation and moved the key bindings into one table, with no change in behavior. Renamed `list-manager/delete-blank-lines-in-region` to `list-manager-delete-blank-lines-in-region` and kept the old name as an obsolete alias. Added 18 tests, for 201 tests in total, which cover the three commands that had no test, the new helpers, and the key table. Added a demo GIF for `C-c x =`, an SPDX license identifier (GPL-3.0-or-later), and the list of related packages. `scripts/make-gifs.sh` can now record a single GIF. | 2026 December 20 |
 | 1.2.0   | Added `list-manager-delete-redundant-items-in-region`, bound to `C-c x =`, with 19 new tests, for 183 tests in total. The command deletes the repeated items in a list of plain lines, a dash list with the bullets `-`, `+`, or `*`, a numbered list, a checklist, or a list of TODO headlines. It also works on LaTeX `\item` lists from `itemize`, `enumerate`, and `description` environments and on LaTeX checklists, where an item runs up to the next `\item`, so wrapped items are handled as a whole. It compares the item text without the list markup, keeps the first occurrence, and ignores letter case with a prefix argument. | 2026 December 20 |
 | 1.1.2   | Fixed ten bugs and added 15 regression tests, for 164 tests in total. `list-manager-carry-forward-todos` copies the unfinished lines unchanged and in order, so carried TODO lines stay headlines. It puts them on their own lines under existing Next Week headings, keeps the bullet when it checks a box, and leaves `SOMEDAY`, `CANCELLED`, and `CANCELED` headlines in place. The 750words recovery commands match keywords case-sensitively. The dash and numbered list conversions no longer add blank lines, change a percent sign, change letter case, or reach past the region. The two checkbox conversions keep the narrowing. Corrected the repository links. | 2026 December 20 |

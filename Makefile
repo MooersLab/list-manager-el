@@ -23,7 +23,7 @@ TEXI2PDF ?= texi2pdf
 
 # Package information
 PACKAGE = list-manager
-VERSION = 1.2.1
+VERSION = 1.3.0
 
 # Source files
 EL_FILES = list-manager.el
@@ -200,6 +200,7 @@ DIST_FILES = $(EL_FILES) $(TEST_FILES) $(TEXI_FILES) Makefile README.md \
 dist: clean
 	mkdir -p $(PACKAGE)-$(VERSION)
 	cp $(DIST_FILES) $(PACKAGE)-$(VERSION)/
+	cp -R test $(PACKAGE)-$(VERSION)/
 	tar czf $(PACKAGE)-$(VERSION).tar.gz $(PACKAGE)-$(VERSION)
 	rm -rf $(PACKAGE)-$(VERSION)
 	@echo "Created $(PACKAGE)-$(VERSION).tar.gz"

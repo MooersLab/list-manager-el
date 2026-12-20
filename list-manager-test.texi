@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for List Manager Test Suite (version 1.2.1).
+This manual is for List Manager Test Suite (version 1.3.0).
 
 Copyright @copyright{} 2026 Blaine Mooers.
 
@@ -27,7 +27,7 @@ with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.
 @titlepage
 @title List Manager Test Suite
 @subtitle ERT tests for the list-manager package
-@subtitle Version 1.2.1
+@subtitle Version 1.3.0
 @author Blaine Mooers
 @page
 @vskip 0pt plus 1filll
@@ -86,7 +86,7 @@ Provide confidence for MELPA submission.
 
 @section Test Coverage
 
-The test suite contains 201 tests covering:
+The test suite contains 368 tests covering:
 
 @itemize @bullet
 @item
@@ -187,7 +187,7 @@ The test was skipped (usually due to missing dependencies).
 Expected output for a successful run:
 
 @example
-Ran 201 tests, 201 results as expected, 0 unexpected
+Ran 368 tests, 368 results as expected, 0 unexpected
 @end example
 
 @node Test Categories
@@ -679,6 +679,56 @@ Tests that a sample of documented keys reaches the documented commands.
 
 @deffn Test list-manager-test-prefix-key
 Tests that the keymap is a prefix command on @kbd{C-c x}.
+@end deffn
+
+@section Merged Package Tests
+
+@cindex merged packages, tests
+Version 1.3.0 merged five packages into List Manager and brought their
+162 tests along.  The tests were renamed to the
+@code{list-manager-test-} prefix and call the new command names.
+
+@multitable @columnfractions .5 .15 .35
+@headitem Test name prefix @tab Tests @tab Former package
+@item @code{list-manager-test-compare-} @tab 9 @tab @code{org-lists-compare}
+@item @code{list-manager-test-sort-checklist-} @tab 18 @tab @code{org-sort-checklist}
+@item @code{list-manager-test-align-latex-items-} @tab 50 @tab @code{align-latex-items}
+@item @code{list-manager-test-insert-checked-} @tab 72 @tab @code{insert-checked}
+@item @code{list-manager-test-list-extract-} @tab 13 @tab @code{list-extract}
+@end multitable
+
+Run the tests of one former package by its prefix, for example:
+
+@example
+M-x ert RET "^list-manager-test-sort-checklist-" RET
+@end example
+
+The @code{list-extract} tests read two fixture files under
+@file{test/fixtures/}.  Do not edit them, because the tests assert on
+their exact content.
+
+Five more tests guard the merge itself.
+
+@deffn Test list-manager-test-obsolete-function-names
+Tests that every old function name runs the new function and is marked
+obsolete.
+@end deffn
+
+@deffn Test list-manager-test-obsolete-commands-stay-commands
+Tests that an old name is a command exactly when the new name is one.
+@end deffn
+
+@deffn Test list-manager-test-obsolete-variable-names
+Tests that every old option name is an obsolete alias of the new option.
+@end deffn
+
+@deffn Test list-manager-test-obsolete-variable-shares-value
+Tests that a value bound under an old option name reaches the new code.
+@end deffn
+
+@deffn Test list-manager-test-merged-commands-have-keys
+Tests that the main commands of the merged packages are in the prefix
+keymap.
 @end deffn
 
 @node Integration Tests

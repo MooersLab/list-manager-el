@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for List Manager (version 1.2.1).
+This manual is for List Manager (version 1.3.0).
 
 Copyright @copyright{} 2026 Blaine Mooers.
 
@@ -27,7 +27,7 @@ with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.
 @titlepage
 @title List Manager
 @subtitle A comprehensive list management package for Emacs
-@subtitle Version 1.2.1
+@subtitle Version 1.3.0
 @author Blaine Mooers
 @page
 @vskip 0pt plus 1filll
@@ -56,6 +56,7 @@ in org-mode and LaTeX documents.
 * LaTeX Operations::            LaTeX-specific list operations.
 * 750words Recovery::           Recovering LaTeX formatting.
 * Text Manipulation::           Text manipulation utilities.
+* Merged Packages::             Commands of the five merged packages.
 * Key Bindings::                Default key bindings.
 * Function Reference::          Complete function reference.
 * Index::                       Concept and function index.
@@ -136,7 +137,7 @@ Lines with @code{\item [ ] item} or @code{\item[\checked] item}.
 @cindex installation
 @cindex setup
 
-List Manager requires GNU Emacs 26.1 or later.  The dependencies
+List Manager requires GNU Emacs 27.1 or later.  The dependencies
 @code{org} and @code{cl-lib} both ship with Emacs.
 
 @section Manual Installation
@@ -912,6 +913,227 @@ First the wrapped lines of the paragraph are joined, then a newline is
 inserted after each sentence so that every sentence sits on its own line.
 @end deffn
 
+@node Merged Packages
+@chapter Merged Packages
+
+@cindex merged packages
+@cindex obsolete names
+Version 1.3.0 merged five smaller packages into List Manager:
+@code{org-lists-compare}, @code{org-sort-checklist},
+@code{align-latex-items}, @code{insert-checked}, and
+@code{list-extract}.  Every command and option now starts with
+@code{list-manager-}.  The old names still work as obsolete aliases, so
+an init file that sets an old option or calls an old command keeps
+working.  Replace @code{(require 'list-extract)} and the like with
+@code{(require 'list-manager)}.
+
+@section Comparing Two Lists
+
+@cindex comparing lists
+@deffn Command list-manager-compare-lists
+@findex list-manager-compare-lists
+Compare two lists and show the items that are unique to each.  The
+command asks for the source of the lists, which is either two external
+files with one item per line or two headlines of the current org
+buffer.  Under a headline, each item starts with a dash and a space.
+The result opens in the @file{*Org Lists Comparison*} buffer with the
+unique items of each list, sorted, and a summary of the counts.
+
+Former name: @code{org-lists-compare}.
+@end deffn
+
+@section Sorting a Checklist by Priority Code
+
+@cindex sorting checklists
+@cindex priority codes
+A priority code is one letter followed by an integer, such as
+@samp{A1}, @samp{B12}, or @samp{C10}.  It starts the text of an item.
+
+@deffn Command list-manager-sort-checklist
+@findex list-manager-sort-checklist
+Sort the org list at point by priority codes.  Point may be on any item
+of the list.  Letters are compared first and numbers are compared as
+integers, so @samp{A2} sorts before @samp{A10}.  Characters after the
+code, such as the asterisk in @samp{B1*}, are ignored.  Items without a
+code move to the bottom, items with equal codes keep their order, and
+nested sub-items travel with their parent item.
+
+@example
+- [ ] B1* SSRL travel
+- [ ] A2 GFA preparation
+- [ ] A1 Taxes
+@end example
+
+becomes
+
+@example
+- [ ] A1 Taxes
+- [ ] A2 GFA preparation
+- [ ] B1* SSRL travel
+@end example
+
+Former name: @code{org-sort-checklist}.
+@end deffn
+
+@defopt list-manager-sort-checklist-done-first
+When non-@code{nil}, the default, completed items with the checkbox
+@samp{[X]} sort to the top of the list.  When @code{nil}, completed
+items sort together with open items.
+@end defopt
+
+@section Aligning LaTeX Items
+
+@cindex aligning LaTeX items
+@deffn Command list-manager-align-latex-items beg end
+@findex list-manager-align-latex-items
+Give every @code{\item} in the region the same indentation.
+
+Former name: @code{align-latex-items}.
+@end deffn
+
+@deffn Command list-manager-align-latex-items-in-environment
+@findex list-manager-align-latex-items-in-environment
+Align the @code{\item} lines of the enclosing @code{itemize},
+@code{enumerate}, or @code{description} environment.  No region is
+needed.
+@end deffn
+
+@deffn Command list-manager-align-latex-items-with-indent beg end indent
+@findex list-manager-align-latex-items-with-indent
+Align the @code{\item} lines of the region to @var{indent} spaces.  The
+command prompts for the number.
+@end deffn
+
+@defopt list-manager-align-latex-items-indent
+The number of spaces before each @code{\item}.  The default is 2.
+@end defopt
+
+@section Marking Items as Checked
+
+@cindex checked items
+@deffn Command list-manager-insert-checked-after-item
+@findex list-manager-insert-checked-after-item
+Insert @code{[\checked]} after the item marker of the current line.  A
+@LaTeX{} item becomes @code{\item[\checked] text} and a dash item
+becomes @code{- [\checked] text}.
+
+Former name: @code{insert-checked-after-item}.
+@end deffn
+
+@deffn Command list-manager-insert-checked-after-item-and-advance
+@findex list-manager-insert-checked-after-item-and-advance
+Do the same and move to the next line, which suits repeated use.
+@end deffn
+
+@section Consolidating Lists Across LaTeX Files
+
+@cindex consolidating lists
+@cindex daily log
+These commands gather the @code{itemize} and @code{enumerate} lists
+from a set of @LaTeX{} files and copy their items into one list.  They
+expect one file per day, in monthly subfolders, with a date in each
+file name.  The date is either an ISO date such as @samp{2026-09-26} or
+a day, month name, and year such as @samp{26September2026}.
+
+@deffn Command list-manager-list-extract files
+@findex list-manager-list-extract
+Pick whole folders or single files, then collect the items of every
+list into the @file{*list-extract*} buffer.
+
+Former name: @code{list-extract}.
+@end deffn
+
+@deffn Command list-manager-list-extract-last-days days &optional to-org
+@findex list-manager-list-extract-last-days
+Scan every dated file of the last @var{days} days, counting today.  The
+log root is searched recursively, so a week that spans two months needs
+no extra step.  With a prefix argument, write the result to an org file.
+@end deffn
+
+@deffn Command list-manager-list-extract-range start end &optional to-org
+@findex list-manager-list-extract-range
+Do the same for an explicit start date and end date.
+@end deffn
+
+@deffn Command list-manager-list-extract-to-org files org-file &optional top-heading
+@findex list-manager-list-extract-to-org
+Pick files, then append the consolidated list to an org file as one
+subtree.
+@end deffn
+
+In the @file{*list-extract*} buffer, these keys are available:
+
+@table @kbd
+@item C-c C-s
+Save the buffer to a file (@code{list-manager-list-extract-save-results}).
+@item C-c C-w
+Copy the consolidated list to the kill ring
+(@code{list-manager-list-extract-copy-list}).
+@item C-c C-o
+Write the same results to an org file
+(@code{list-manager-list-extract-results-to-org}).
+@item C-c C-f
+Run again with a new selection of files
+(@code{list-manager-list-extract-again-files}).
+@end table
+
+The main options follow.  All of them begin with
+@code{list-manager-list-extract-}.
+
+@defopt list-manager-list-extract-root-directory
+The folder that the date commands search recursively.  Set it to the
+folder that holds the monthly subfolders.
+@end defopt
+
+@defopt list-manager-list-extract-default-directory
+The folder where the file prompts start.
+@end defopt
+
+@defopt list-manager-list-extract-default-days
+The default number of days for
+@code{list-manager-list-extract-last-days}.  The default is 7.
+@end defopt
+
+@defopt list-manager-list-extract-environments
+The environments whose items are gathered.  The default is
+@code{itemize} and @code{enumerate}.  Only top-level lists are matched.
+A list nested inside an item stays inline in that item.
+@end defopt
+
+@defopt list-manager-list-extract-todo-only
+When non-@code{nil}, gather only the to-do lists.  A to-do list is an
+@code{itemize} with the option @code{[label=\unchecked]} or one that
+follows a @samp{% TODO} comment line.
+@end defopt
+
+@defopt list-manager-list-extract-dedup
+When non-@code{nil}, the default, drop repeated item text and keep the
+first occurrence.
+@end defopt
+
+@defopt list-manager-list-extract-group-by-day
+When non-@code{nil}, the default, group the items under a comment line
+for each day.
+@end defopt
+
+@defopt list-manager-list-extract-output-environment
+@defoptx list-manager-list-extract-output-label
+The environment of the consolidated list and its optional item label.
+@end defopt
+
+@defopt list-manager-list-extract-org-file
+The default org file for the org output commands.
+@end defopt
+
+A typical setup is:
+
+@lisp
+(require 'list-manager)
+(setq list-manager-list-extract-default-directory "~/2026words/Content/"
+      list-manager-list-extract-root-directory    "~/2026words/Content/"
+      list-manager-list-extract-default-days      7)
+@end lisp
+
 @node Key Bindings
 @chapter Key Bindings
 
@@ -1098,6 +1320,74 @@ List Manager uses the prefix @kbd{C-c x} for all its key bindings.
 @item C-c x P
 @code{list-manager-org-list-package-functions}
 @end table
+
+@section Lisp Functions of the Merged Packages
+
+These functions are not commands.  Call them from your own Lisp code.
+
+@ftable @code
+@item list-manager-compare-read-file
+Read the lines of a file into a list of items.
+
+@item list-manager-compare-get-list
+Return the dash items under a headline of the current org buffer.
+
+@item list-manager-compare-show-diff
+Show the differences between two lists in the comparison buffer.
+
+@item list-manager-sort-checklist-parse-code
+Turn a priority code such as @samp{A1} into a sort key.
+
+@item list-manager-sort-checklist-key-less-p
+Compare two sort keys.
+
+@item list-manager-list-extract-read-files
+Prompt for the folders and files to scan and return the list of files.
+
+@item list-manager-list-extract-files-in-range
+Return the dated files between two dates.
+
+@item list-manager-list-extract-files-last-days
+Return the dated files of the last days.
+@end ftable
+
+@section Merged Package Commands
+
+@table @kbd
+@item C-c x v
+@code{list-manager-compare-lists}
+
+@item C-c x S
+@code{list-manager-sort-checklist}
+
+@item C-c x a
+@code{list-manager-align-latex-items}
+
+@item C-c x A
+@code{list-manager-align-latex-items-in-environment}
+
+@item C-c x h
+@code{list-manager-insert-checked-after-item}
+
+@item C-c x H
+@code{list-manager-insert-checked-after-item-and-advance}
+
+@item C-c x E e
+@code{list-manager-list-extract}
+
+@item C-c x E d
+@code{list-manager-list-extract-last-days}
+
+@item C-c x E r
+@code{list-manager-list-extract-range}
+
+@item C-c x E o
+@code{list-manager-list-extract-to-org}
+@end table
+
+The two global keys of the former @code{insert-checked} package are
+kept: @kbd{C-s-d} inserts @code{[\checked]} and @kbd{C-s-S-d} inserts it
+and moves to the next line.
 
 @node Function Reference
 @chapter Function Reference

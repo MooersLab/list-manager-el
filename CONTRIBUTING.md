@@ -32,7 +32,7 @@ alternatives you considered.
    cd list-manager
    ```
 
-2. Confirm the prerequisites. The package needs only GNU Emacs 26.1 or
+2. Confirm the prerequisites. The package needs only GNU Emacs 27.1 or
    later, because `org` and `cl-lib` ship with Emacs. The Info manual
    also needs `makeinfo` from Texinfo.
 
