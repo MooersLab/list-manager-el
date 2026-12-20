@@ -1097,7 +1097,9 @@ between START and END.  Otherwise, operate on the entire buffer.
 Keywords restored: chapter, section, subsection, subsubsection,
 include, begin, end, index, label, and item."
   (interactive (list-manager--region-or-buffer))
-  (let ((count 0))
+  (let ((count 0)
+        ;; LaTeX keywords are lower case; "Index" and "END" are prose.
+        (case-fold-search nil))
     (save-excursion
       (dolist (keyword list-manager--stripped-latex-keywords)
         ;; A whole word that is not already preceded by a backslash.
@@ -1186,8 +1188,10 @@ paragraph."
           (with-temp-buffer
             (insert text)
             (goto-char (point-min))
-            (while (re-search-forward "\\(?:\\`\\|[ \t\n]+\\)item\\b[ \t]*" nil t)
-              (replace-match "\n\\item " t t))
+            ;; Only a lower-case "item" is a stripped marker.
+            (let ((case-fold-search nil))
+              (while (re-search-forward "\\(?:\\`\\|[ \t\n]+\\)item\\b[ \t]*" nil t)
+                (replace-match "\n\\item " t t)))
             (string-trim (buffer-string)))))
     (delete-region beg end)
     (insert repaired)))
