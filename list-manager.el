@@ -655,10 +655,10 @@ The category structure of the current subtree is preserved."
       (org-map-entries
        (lambda ()
          (save-excursion
-           (while (re-search-forward "^[ \t]*[-+*] \\[ \\]"
+           (while (re-search-forward "^\\([ \t]*[-+*] \\)\\[ \\]"
                                      (save-excursion (outline-next-heading) (point))
                                      t)
-             (replace-match "\\1[X]" nil nil))))
+             (replace-match "\\1[X]" t))))
        t 'tree))))
 
 (defun list-manager-org-list-package-functions ()
